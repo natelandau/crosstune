@@ -186,7 +186,7 @@ it('discards typed text on Escape with focus left on the page', async () => {
   const { onCommit } = await openOn('wide')
   await type('Kenny Baker')
   ;(document.activeElement as HTMLElement).blur()
-  await expect.poll(() => document.activeElement).toBe(document.body)
+  await expect.element(document.body).toHaveFocus()
   await userEvent.keyboard('{Escape}')
   await expect.element(dialog()).not.toBeInTheDocument()
   expect(onCommit).not.toHaveBeenCalled()

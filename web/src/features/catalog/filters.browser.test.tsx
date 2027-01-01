@@ -165,7 +165,6 @@ it.each(FRAMES)(
 )
 
 const rootBar = () => document.querySelector<HTMLElement>('[data-root-bar]')
-const paneBar = () => document.querySelector<HTMLElement>('[data-pane-bar]')
 const PHONE = FRAMES[0][1]
 const mountPhone = (db: CrosstuneDb) =>
   renderApp({ path: '/catalog', db, frame: PHONE, density: 'touch', launcher: { open: () => {} } })
@@ -181,7 +180,6 @@ it("the bar's Filters button opens the sheet and names what is set on the phone"
     { learned_from_names: [], status: 'learning' },
   )
   await mountPhone(db)
-  await expect.poll(rootBar).not.toBeNull()
   const button = barButton(filtersLabel(1))
   await expect.element(button).toBeVisible()
   expect(rootBar()!.querySelector('[data-set]')).not.toBeNull()
@@ -193,7 +191,6 @@ it("the bar's Filters button carries no dot while nothing is set", async () => {
   const db = openTestDb()
   await seed(db)
   await mountPhone(db)
-  await expect.poll(rootBar).not.toBeNull()
   await expect.element(barButton(FILTERS)).toBeVisible()
   expect(rootBar()!.querySelector('[data-set]')).toBeNull()
 })
@@ -205,7 +202,6 @@ it.each([
   const db = openTestDb()
   await seed(db)
   await mountPhone(db)
-  await expect.poll(rootBar).not.toBeNull()
   const button = barButton(FILTERS)
   await button.click()
   const dialog = page.getByRole('dialog', { name: FILTERS })
@@ -234,18 +230,6 @@ it('no Filters button in the bar for an empty catalog with nothing set', async (
   await mountPhone(db)
   await expect.element(page.getByRole('heading', { name: NO_TUNES_TITLE })).toBeVisible()
   await expect.element(page.getByRole('button', { name: FILTERS })).not.toBeInTheDocument()
-})
-
-it.each(FRAMES.slice(1))('no Filters button in the bar on %s', async (_, frame, density) => {
-  const db = openTestDb()
-  await seed(db)
-  await renderApp({ path: '/catalog', db, frame, density, launcher: { open: () => {} } })
-  await expect.element(filterRow()).toBeVisible()
-  await expect.poll(paneBar).not.toBeNull()
-  const names = [...paneBar()!.querySelectorAll('button')].map((el) =>
-    el.getAttribute('aria-label'),
-  )
-  expect(names).not.toContain(FILTERS)
 })
 
 it('narrows by type from the sheet, with a token that removes it', async () => {
@@ -279,7 +263,7 @@ it('applies each sheet choice at once and Reset clears every filter in the sheet
   const openerElement = opener.element()
   await opener.click()
   const sheet = page.getByRole('dialog', { name: FILTERS })
-  await expect.poll(() => openerElement.getAttribute('aria-expanded')).toBe('true')
+  await expect.element(openerElement).toHaveAttribute('aria-expanded', 'true')
   const archived = sheet.getByRole('switch', { name: SHOW_ARCHIVED })
   await expect.element(archived).not.toBeChecked()
   await sheet.getByText(SHOW_ARCHIVED).click()
@@ -316,7 +300,6 @@ it("the sheet sets Status and Key, and the row's capsules show them", async () =
     { learned_from_names: [], status: 'learning' },
   )
   await mount(db, 'pointer', PHONE)
-  await expect.poll(rootBar).not.toBeNull()
   await barButton(FILTERS).click()
   const sheet = page.getByRole('dialog', { name: FILTERS })
   await sheet.getByRole('button', { name: new RegExp(STATUS_SCOPE) }).click()

@@ -155,12 +155,9 @@ it('shows a map thumbnail when the server makes one', async () => {
     places: [TOWN_HALL],
     snapshot: 'https://maps.test/a.png',
   })
-  const image = () =>
-    link(/^Town Hall/)
-      .element()
-      .querySelector('img')
-  await expect.poll(() => image()?.getAttribute('src')).toBe('https://maps.test/a.png')
-  expect(image()).toHaveClass('ph-no-capture')
+  const image = link(/^Town Hall/).getByCss('img')
+  await expect.element(image).toHaveAttribute('src', 'https://maps.test/a.png')
+  expect(image.element()).toHaveClass('ph-no-capture')
   expect(queries[0]).toMatchObject({ lat: TOWN_HALL.lat, lon: TOWN_HALL.lon, accuracy_m: null })
 })
 

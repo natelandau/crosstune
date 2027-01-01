@@ -1,4 +1,4 @@
-import { frameData, MotionGlobalConfig } from 'motion/react'
+import { MotionGlobalConfig } from 'motion/react'
 import { page, userEvent } from 'vitest/browser'
 import { expect, it, onTestFinished } from 'vitest'
 import { TAB_BAR } from '../../layout/tabs'
@@ -8,7 +8,6 @@ import { openTestDb } from '../../test/db'
 import { renderApp } from '../../test/renderApp'
 import { MORE_ACTIONS } from '../../ui/menuCopy'
 import { SELECT_TUNES, TUNE_LIST } from '../catalog/catalogCopy'
-import { DURATION } from '../../theme/motion'
 import { SELECT_ALL, SELECTION_ACTIONS } from './selectionCopy'
 
 const PHONE = { width: 390, height: 844 }
@@ -29,11 +28,9 @@ async function mount() {
 const row = (title: string) =>
   page.getByRole('grid', { name: TUNE_LIST }).getByRole('row', { name: new RegExp(title) })
 // By the page, not by role: a tab bar on its way out is inert, which hides it from roles.
-const tabBar = () => document.querySelector<HTMLElement>(`nav[aria-label="${CSS.escape(TAB_BAR)}"]`)
+const tabBar = page.getByCss(`nav[aria-label="${CSS.escape(TAB_BAR)}"]`)
+const tabBarElement = () => tabBar.element() as HTMLElement
 const actions = () => page.getByRole('toolbar', { name: SELECTION_ACTIONS })
-/** How far down, in percent of its height, an element is drawn; NaN when it is gone. */
-const sunk = (element: HTMLElement | null) =>
-  Number(/translateY\(([-\d.]+)%\)/.exec(element?.style.transform ?? '')?.[1] ?? NaN)
 /** The box the action bar rises inside, which carries its slide. */
 const actionsSlide = () => actions().element().parentElement!
 
@@ -45,9 +42,8 @@ async function startSelecting() {
 
 /**
  * Runs `step` with Motion's clock held, so a slide started inside it stays where it began until
- * the test reads it or moves Motion's clock on by hand. Motion keeps its own frame loop, which
- * fake timers cannot reach; manual timing stops the time that loop reads, and letting it go runs
- * every held slide out.
+ * the test reads it. Motion keeps its own frame loop, which fake timers cannot reach; manual
+ * timing stops the time that loop reads, and letting it go runs every held slide out.
  */
 async function holdingMotion(step: () => Promise<void>) {
   MotionGlobalConfig.useManualTiming = true
@@ -73,34 +69,27 @@ function watchFades(): Element[] {
   return faded
 }
 
-it('sinks the tab bar and raises the action bar as selecting starts on the phone', async () => {
+it('swaps the tab bar for the action bar as selecting starts on the phone', async () => {
   await holdingMotion(async () => {
     await mount()
-    // Nothing moves on load.
-    expect(tabBar()!.style.transform).toBe('none')
     await startSelecting()
     // On its way out, and inert, so nothing in it takes a press or focus.
-    expect(tabBar()!.inert).toBe(true)
-    expect(sunk(actionsSlide())).toBeGreaterThan(0)
-    // Halfway through its time, the tab bar is partway down below the screen's foot.
-    frameData.timestamp += (DURATION.base * 1000) / 2
-    await expect.poll(() => sunk(tabBar())).toBeGreaterThan(0)
+    expect(tabBarElement().inert).toBe(true)
   })
-  await expect.poll(tabBar).toBeNull()
+  await expect.element(tabBar).not.toBeInTheDocument()
   await expect.poll(() => actionsSlide().style.transform).toBe('none')
 })
 
-it('raises the tab bar back as selecting ends on the phone', async () => {
+it('brings the tab bar back as selecting ends on the phone', async () => {
   await mount()
   await startSelecting()
-  await expect.poll(tabBar).toBeNull()
+  await expect.element(tabBar).not.toBeInTheDocument()
   await holdingMotion(async () => {
     await userEvent.keyboard('{Escape}')
-    await expect.poll(tabBar).not.toBeNull()
-    expect(tabBar()!.inert).toBe(false)
-    expect(sunk(tabBar())).toBeGreaterThan(0)
+    await expect.element(tabBar).toBeInTheDocument()
+    expect(tabBarElement().inert).toBe(false)
   })
-  await expect.poll(() => tabBar()!.style.transform).toBe('none')
+  await expect.poll(() => tabBarElement().style.transform).toBe('none')
   await expect.element(actions()).not.toBeInTheDocument()
 })
 

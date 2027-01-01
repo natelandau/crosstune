@@ -543,8 +543,6 @@ it("shows the place, and a saved location's address under it", async () => {
   await expect.element(attributes().getByText('12 Mill Rd, Galax, VA')).toBeVisible()
 })
 
-const drawnMap = () => attributes().element().querySelector('[data-location-map] > div')
-
 const deviceFix = {
   place_name: '12 Mill Rd, Galax, VA',
   place_lat: 36.66,
@@ -553,20 +551,15 @@ const deviceFix = {
   place_origin: 'device',
 } as const
 
-it('draws the map for a device fix the server named, on a wide page', async () => {
-  await mount(WIDE, { before: (db) => db.recordings.update('rA', deviceFix), mapkit: {} })
-  await expect.element(row(LOCATION_LABEL, deviceFix.place_name)).toBeVisible()
-  await expect.poll(drawnMap).toBeTruthy()
-})
-
-it('draws the map for a device fix the server named, on the Details tab', async () => {
-  await mount(PHONE, { before: (db) => db.recordings.update('rA', deviceFix), mapkit: {} })
-  await page.getByRole('tab', { name: DETAILS, exact: true }).click()
-  const details = page.getByRole('tabpanel', { name: DETAILS })
-  await expect
-    .element(details.getByRole('button', { name: `${LOCATION_LABEL}, ${deviceFix.place_name}` }))
-    .toBeVisible()
-  await expect.poll(() => details.element().querySelector('[data-location-map] > div')).toBeTruthy()
+it.each([
+  ['wide page', WIDE],
+  ['Details tab', PHONE],
+] as const)('draws the map for a device fix the server named, on the %s', async (_, frame) => {
+  await mount(frame, { before: (db) => db.recordings.update('rA', deviceFix), mapkit: {} })
+  if (frame === PHONE) await page.getByRole('tab', { name: DETAILS, exact: true }).click()
+  const location = page.getByRole('button', { name: `${LOCATION_LABEL}, ${deviceFix.place_name}` })
+  await expect.element(location).toBeVisible()
+  await expect.element(page.getByCss('[data-location-map] > div').first()).toBeInTheDocument()
 })
 
 it('renames a linked saved location from the editor, and the Location row follows', async () => {
@@ -607,7 +600,7 @@ it.each([
     expect(attributes().getByRole('button', { name: ADD_LOCATION }).query()).toBeNull()
     // One button holds the whole box: the map, the place, and its address.
     opener = row(LOCATION_LABEL, 'The barn')
-    await expect.poll(() => opener.element().querySelector('[data-location-map]')).toBeTruthy()
+    await expect.element(opener.getByCss('[data-location-map]')).toBeInTheDocument()
     await expect.element(opener.getByText('12 Mill Rd, Galax, VA')).toBeVisible()
   } else {
     opener = attributes().getByRole('button', { name: ADD_LOCATION })

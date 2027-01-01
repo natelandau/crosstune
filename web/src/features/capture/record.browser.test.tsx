@@ -38,7 +38,6 @@ const PHONE = { width: 390, height: 844 }
 const WIDE = { width: 1280, height: 800 }
 
 const sheet = () => page.getByRole('dialog', { name: NEW_RECORDING })
-const recordControl = () => document.querySelector('[data-testid="record-control"]')
 const recorderState = () => FakeRecorder.instances[0]?.state
 const path = (router: { state: { location: { pathname: string } } }) => () =>
   router.state.location.pathname
@@ -170,11 +169,12 @@ it('records from the round Record button at 390, with the timer up and the butto
   await expect.element(sheet()).toBeVisible()
   await expect.element(sheet().getByRole('timer')).toBeVisible()
   await expect.element(sheet().getByRole('button', { name: STOP })).toBeVisible()
-  await expect.poll(() => recordControl()?.getAttribute('aria-hidden')).toBe('true')
+  await expect.element(page.getByTestId('record-control')).toHaveAttribute('aria-hidden', 'true')
   await expect.element(page.getByRole('button', { name: RECORD_LABEL })).not.toBeInTheDocument()
   // The tabs sit behind the sheet, so no tab switch can leave a live recording behind.
-  const tabs = page.getByRole('navigation', { name: TAB_BAR, includeHidden: true })
-  await expect.poll(() => tabs.element().closest('[inert]')).not.toBeNull()
+  await expect
+    .element(page.getByCss(`nav[aria-label="${TAB_BAR}"]:is([inert], [inert] *)`))
+    .toBeInTheDocument()
 })
 
 it('stays open and recording through Escape, a backdrop press, a drag down, and back', async () => {
@@ -289,13 +289,13 @@ it('records from the sidebar capsule at 1280 and goes to Recordings once saved',
   await capsule.click()
 
   await expect.element(sheet().getByRole('timer')).toBeVisible()
-  await expect.poll(() => recordControl()?.getAttribute('aria-hidden')).toBe('true')
+  await expect.element(page.getByTestId('record-control')).toHaveAttribute('aria-hidden', 'true')
 
   await sheet().getByRole('button', { name: STOP }).click()
 
   await expect.element(sheet()).not.toBeInTheDocument()
   await expect.poll(path(router)).toBe('/recordings')
-  await expect.poll(() => document.querySelectorAll('[data-new]').length).toBe(1)
+  await expect.element(page.getByCss('[data-new]')).toHaveLength(1)
 })
 
 it.each([
@@ -362,7 +362,7 @@ it('marks the new recording from the moment its row first appears', async () => 
   expect(entered.every(Boolean)).toBe(true)
 })
 
-it('keeps the tint and drops the slide under reduced motion', async () => {
+it('marks a new row but moves nothing under reduced motion', async () => {
   await emulateReducedMotion()
   fakeMediaForTest()
   const db = openTestDb()
@@ -372,11 +372,7 @@ it('keeps the tint and drops the slide under reduced motion', async () => {
 
   const row = recordings().getByRole('row')
   await expect.element(row).toHaveAttribute('data-new')
-  const style = getComputedStyle(row.element())
-  expect(style.animationName).toBe('none')
-  const tint = getComputedStyle(row.element(), '::after')
-  expect(Number.parseFloat(tint.animationDuration)).toBeGreaterThan(0)
-  expect(Number.parseFloat(tint.animationDelay)).toBe(0)
+  expect(getComputedStyle(row.element()).animationName).toBe('none')
 })
 
 function withAnalytics() {

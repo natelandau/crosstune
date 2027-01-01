@@ -21,6 +21,7 @@ import {
 import { CLOSE_PLAYER, PAUSE, PLAY, STOP } from '../player/transportCopy'
 import { NOW_PLAYING, OPEN_RECORDING_PAGE, QUEUE_PLACE } from '../player/fullPlayerCopy'
 import { pauseName, playName } from '../recordings/recordingNames'
+import { embedFrame, expectEmbedPlaying } from '../../test/embed'
 import { openTestDb } from '../../test/db'
 import { fakeMediaForTest } from '../../test/fakeMedia'
 import { FakeAudioElement, fakePlaybackEngine } from '../../test/providers'
@@ -304,27 +305,25 @@ it('holds Pause for the list and its tune in place, disabled, while a link plays
 it('Stop on a link keeps the list in place, Play loads it again, and Next Tune plays the next link', async () => {
   await mount(PHONE, TWO_EMBEDS)
   await startList()
-  const embedFrame = () => document.querySelector('iframe')
-  await expect.poll(embedFrame).not.toBeNull()
+  await expect.element(embedFrame()).toBeInTheDocument()
   const listPage = page.getByRole('main')
   const stop = () => player().getByRole('button', { name: STOP, exact: true }).click()
-  const playsAgain = () => expect.poll(() => embedFrame()?.src).toContain('autoplay=1')
   await stop()
-  await expect.poll(embedFrame).toBeNull()
+  await expect.element(embedFrame()).not.toBeInTheDocument()
   await expect.element(row('t1')).toHaveAttribute('data-playing')
   // The list's Play and the tune's own play each load the stopped link again, like the bar's.
   await listPage.getByRole('button', { name: PLAY, exact: true }).click()
-  await playsAgain()
+  await expectEmbedPlaying()
   await stop()
-  await expect.poll(embedFrame).toBeNull()
+  await expect.element(embedFrame()).not.toBeInTheDocument()
   await row('t1')
     .getByRole('button', { name: playName(TITLES.t1) })
     .click()
-  await playsAgain()
+  await expectEmbedPlaying()
 
   await player().getByRole('button', { name: NEXT_TUNE }).click()
   await expect.element(row('t2')).toHaveAttribute('data-playing')
-  await expect.poll(() => embedFrame()?.src).toContain('autoplay=1')
+  await expectEmbedPlaying()
   await expect.element(player().getByRole('button', { name: STOP, exact: true })).toBeVisible()
 })
 
@@ -584,7 +583,7 @@ it('clears what the stopped list said once a recording starts', async () => {
   await page.getByRole('button', { name: RECORD_LABEL }).click()
   await expect.element(page.getByRole('dialog', { name: NEW_RECORDING })).toBeVisible()
   // Behind the sheet too, so the bar never comes back saying it once the recording is done.
-  await expect.poll(() => document.body.textContent?.includes(NOTHING_LEFT)).toBe(false)
+  await expect.element(page.getByText(NOTHING_LEFT)).not.toBeInTheDocument()
 })
 
 it('disables Play and Shuffle while a recording is under way', async () => {

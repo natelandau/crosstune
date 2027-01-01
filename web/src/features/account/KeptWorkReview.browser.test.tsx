@@ -208,7 +208,7 @@ describe('Review', () => {
     it('keeps the database when the question is cancelled', async () => {
       const userId = await pressDelete()
       await page.getByRole('button', { name: CANCEL, exact: true }).click()
-      await expect.poll(() => page.getByRole('alertdialog').query()).toBeNull()
+      await expect.element(page.getByRole('alertdialog')).not.toBeInTheDocument()
       expect(await Dexie.exists(databaseName(userId))).toBe(true)
       await expect.element(page.getByRole('button', { name: deleteLabel })).toBeVisible()
     })
@@ -219,7 +219,7 @@ describe('Review', () => {
       await expect.element(page.getByText('Clerk sign-in form')).toBeVisible()
       // The sign-in form can render before the database delete finishes
       await expect.poll(() => Dexie.exists(databaseName(userId))).toBe(false)
-      expect(page.getByRole('button', { name: REVIEW }).query()).toBeNull()
+      await expect.element(page.getByRole('button', { name: REVIEW })).not.toBeInTheDocument()
     })
   })
 })

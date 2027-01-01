@@ -473,7 +473,7 @@ it.each([
     const status = editor().getByRole('status')
     if (message) await expect.element(status).toHaveTextContent(message)
     // An outcome that reaches the screen has landed by the time the poll above saw the call.
-    else await expect.poll(() => status.element().textContent).toBe('')
+    else await expect.element(status).toMatchTextContent(/^$/)
     await expect.element(spotButton()).toBeEnabled()
     await spotButton().click()
     await expect.element(searchBox()).toBeVisible()

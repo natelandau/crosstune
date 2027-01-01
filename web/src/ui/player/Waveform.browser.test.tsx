@@ -109,7 +109,7 @@ describe('Waveform', () => {
   it('every scan and waveform element carries ph-no-capture', async () => {
     render(<Harness onSeek={vi.fn()} />)
     await expect.element(page.getByRole('slider', { name: SEEK_LABEL })).toBeVisible()
-    await expect.poll(() => document.querySelector('canvas.ph-no-capture')).not.toBeNull()
+    await expect.element(page.getByCss('canvas.ph-no-capture').first()).toBeInTheDocument()
   })
 
   it('seeks to where it is clicked', async () => {

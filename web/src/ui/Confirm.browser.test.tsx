@@ -53,7 +53,7 @@ it.each(['touch', 'pointer'] as const)(
       page.getByRole('button', { name: 'Open b', includeHidden: true }).element() as HTMLElement
     ).click()
     await expect.element(page.getByText('Showing b')).toBeVisible()
-    await expect.poll(() => page.getByText('Delete a?').query()).toBeNull()
+    await expect.element(page.getByText('Delete a?')).not.toBeInTheDocument()
     expect(remove).not.toHaveBeenCalled()
 
     await page.getByRole('button', { name: 'Delete tune' }).click()

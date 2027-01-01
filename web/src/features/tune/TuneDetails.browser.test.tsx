@@ -338,8 +338,8 @@ it.each([
   await setup({ title: 'Reel', composer_names: [], ...tune }, 'wide', {}, [...instruments])
   for (const [name, text] of want)
     await expect
-      .poll(() => buttons().getByRole('button', { name }).element().textContent)
-      .toBe(text)
+      .element(buttons().getByRole('button', { name }))
+      .toMatchTextContent(new RegExp(`^${text}$`))
 })
 
 it('offers only None for a capo stored on an instrument that takes none', async () => {
@@ -539,7 +539,7 @@ it('keeps the editor open after a pick fills the last empty detail from Add Deta
   await expect.element(page.getByRole('dialog', { name: KEY })).toBeVisible()
   expect(row(ADD_DETAIL).query()).not.toBeNull()
   await dismiss()
-  await expect.poll(() => row(ADD_DETAIL).query()).toBeNull()
+  await expect.element(row(ADD_DETAIL)).not.toBeInTheDocument()
 })
 
 it('sets an unset tuning from its Details row', async () => {

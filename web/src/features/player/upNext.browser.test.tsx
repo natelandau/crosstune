@@ -4,6 +4,8 @@ import { activeItems } from '../../commands/lists'
 import type { CrosstuneDb } from '../../db/schema'
 import type { LocalList, LocalListItem } from '../../db/types'
 import { moveRowLabel } from '../../ui/reorder'
+import { arrowTo } from '../../test/arrowTo'
+import { embedFrame } from '../../test/embed'
 import { openTestDb } from '../../test/db'
 import { fakePlaybackEngine } from '../../test/providers'
 import { renderApp } from '../../test/renderApp'
@@ -99,12 +101,7 @@ it('dragging in Up Next reorders the list', async () => {
 
   const move = upNextList().getByRole('button', { name: moveRowLabel("Soldier's Joy") })
   ;(upNextRow("Soldier's Joy").element() as HTMLElement).focus()
-  for (let step = 0; step < 4 && document.activeElement !== move.element(); step++) {
-    const before = document.activeElement
-    await userEvent.keyboard('{ArrowRight}')
-    await expect.poll(() => document.activeElement).not.toBe(before)
-  }
-  await expect.element(move).toHaveFocus()
+  await arrowTo(move)
   const dropTarget = () => document.activeElement?.getAttribute('aria-label')
   await userEvent.keyboard('{Enter}')
   await expect.poll(dropTarget).toMatch(/^Insert /)
@@ -223,7 +220,7 @@ it('Up Next hides a playing embed until Back, and keeps it playing', async () =>
   )
   await renderApp({ path: '/catalog/t1', db, frame: PHONE, playbackEngine: fakePlaybackEngine() })
   await page.getByRole('row', { name: /Old Joe Clark on YouTube/ }).click()
-  await expect.poll(() => document.querySelector('iframe')).not.toBeNull()
+  await expect.element(embedFrame()).toBeInTheDocument()
   const frame = document.querySelector('iframe')!
   const layer = () => getComputedStyle(document.querySelector('[data-embed-host]')!).visibility
   await page

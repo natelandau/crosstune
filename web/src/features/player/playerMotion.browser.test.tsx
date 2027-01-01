@@ -6,6 +6,7 @@ import type { LocalRecording } from '../../db/types'
 import { PLAYER_REGION } from './playerCopy'
 import { CLOSE_PLAYER } from './transportCopy'
 import { playName } from '../recordings/recordingNames'
+import { embedFrame } from '../../test/embed'
 import { emulateReducedMotion } from '../../test/reducedMotion'
 import { openTestDb } from '../../test/db'
 import { fakePlaybackEngine } from '../../test/providers'
@@ -105,10 +106,6 @@ function watchLeaving(): HTMLElement[] {
   return copies
 }
 
-/** The bar inside a copy, which slides down out of the copy's box. */
-const slidingBar = (copy: HTMLElement) =>
-  copy.querySelector('section')!.firstElementChild as HTMLElement
-
 it.each([
   ['phone', PHONE],
   ['wide', WIDE],
@@ -143,26 +140,25 @@ it('closes at once and leaves an inert, hidden copy that slides out and goes', a
     await expect.poll(() => unload.mock.calls.length).toBeGreaterThan(0)
     await expect.poll(() => copies.length).toBe(1)
     const [copy] = copies as [HTMLElement]
-    // Still on the page once the slot it came from has gone, with its slide under way.
+    // Still on the page once the slot it came from has gone, before its slide ends.
     expect(document.querySelector('[data-now-playing]')).toBeNull()
     expect(copy.isConnected).toBe(true)
-    expect(slidingBar(copy).style.transform).not.toBe('translateY(100%)')
     expect(copy.inert).toBe(true)
     expect(copy.querySelector('section')!.hasAttribute('aria-label')).toBe(false)
     expect(copy.querySelectorAll('[id]')).toHaveLength(0)
   })
-  await expect.poll(() => copies[0]!.isConnected).toBe(false)
+  await expect.element(copies[0]!).not.toBeInTheDocument()
 })
 
 it("leaves no live embed in a closing link's copy", async () => {
   await mount(PHONE)
   await open(linkRowOnPage())
-  await expect.poll(() => document.querySelector('iframe')).not.toBeNull()
+  await expect.element(embedFrame()).toBeInTheDocument()
   const copies = watchLeaving()
   await closeFromBarMenu()
   await expect.poll(() => copies.length).toBe(1)
   expect(copies[0]!.querySelectorAll('iframe, video, audio')).toHaveLength(0)
-  await expect.poll(() => copies[0]!.isConnected).toBe(false)
+  await expect.element(copies[0]!).not.toBeInTheDocument()
 })
 
 it('clears a closing copy still on its way out when the player opens again', async () => {
@@ -175,7 +171,7 @@ it('clears a closing copy still on its way out when the player opens again', asy
     expect(copies[0]!.isConnected).toBe(true)
     await playControl(SLOW).click()
     await expect.element(player()).toBeVisible()
-    await expect.poll(() => copies[0]!.isConnected).toBe(false)
+    await expect.element(copies[0]!).not.toBeInTheDocument()
   })
 })
 

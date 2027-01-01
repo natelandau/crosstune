@@ -44,7 +44,7 @@ it('runs a pointer item and closes the popover', async () => {
   await page.getByRole('button', { name: MORE_ACTIONS }).click()
   await page.getByRole('menuitem', { name: 'Edit' }).click()
   await expect.poll(() => onEdit).toHaveBeenCalledOnce()
-  await expect.poll(() => page.getByRole('menu').query()).toBeNull()
+  await expect.element(page.getByRole('menu')).not.toBeInTheDocument()
 })
 
 it('opens an action sheet with Cancel on touch and runs an item', async () => {
@@ -56,7 +56,7 @@ it('opens an action sheet with Cancel on touch and runs an item', async () => {
   expect(page.getByRole('separator').elements()).toHaveLength(1)
   await page.getByRole('menuitem', { name: 'Edit' }).click()
   await expect.poll(() => onEdit).toHaveBeenCalledOnce()
-  await expect.poll(() => page.getByRole('dialog').query()).toBeNull()
+  await expect.element(page.getByRole('dialog')).not.toBeInTheDocument()
 })
 
 it('closes the touch action sheet from Cancel without running anything', async () => {
@@ -64,7 +64,7 @@ it('closes the touch action sheet from Cancel without running anything', async (
   renderWithProviders(<MoreMenu onEdit={onEdit} />, { density: 'touch' })
   await page.getByRole('button', { name: MORE_ACTIONS }).click()
   await page.getByRole('button', { name: CANCEL }).click()
-  await expect.poll(() => page.getByRole('dialog').query()).toBeNull()
+  await expect.element(page.getByRole('dialog')).not.toBeInTheDocument()
   expect(onEdit).not.toHaveBeenCalled()
 })
 
@@ -115,7 +115,7 @@ it('opens a pointer submenu from the keyboard and runs its item', async () => {
   await expect.element(page.getByRole('menuitem', { name: 'Top' })).toHaveFocus()
   await userEvent.keyboard('{Enter}')
   await expect.poll(() => onPick).toHaveBeenCalledOnce()
-  await expect.poll(() => page.getByRole('menu').query()).toBeNull()
+  await expect.element(page.getByRole('menu')).not.toBeInTheDocument()
 })
 
 it('opens a submenu in a menu at a point, and closes one level at a time', async () => {
@@ -159,7 +159,7 @@ it('opens a submenu in a menu at a point, and closes one level at a time', async
   await move.click()
   await top.click()
   expect(onPick).toHaveBeenCalledOnce()
-  await expect.poll(() => page.getByRole('menu').query()).toBeNull()
+  await expect.element(page.getByRole('menu')).not.toBeInTheDocument()
 })
 
 it('leaves focus on the hovered item of a pointer submenu with a chosen item', async () => {
@@ -203,7 +203,7 @@ it('shows a touch submenu in place of the action sheet, with Back', async () => 
   await page.getByRole('menuitem', { name: 'Move' }).click()
   await page.getByRole('menuitem', { name: 'Top' }).click()
   await expect.poll(() => onPick).toHaveBeenCalledOnce()
-  await expect.poll(() => page.getByRole('dialog').query()).toBeNull()
+  await expect.element(page.getByRole('dialog')).not.toBeInTheDocument()
 })
 
 const OPTIONS: ConfirmOptions = {
@@ -223,18 +223,24 @@ function ConfirmButton({
   return <Button label="Ask" onPress={() => void confirm(options).then(onAnswer)} />
 }
 
-it.each(['touch', 'pointer'] as const)(
-  'confirm resolves false from Cancel on %s',
-  async (density) => {
-    const onAnswer = vi.fn()
-    renderWithProviders(<ConfirmButton onAnswer={onAnswer} />, { density })
-    await page.getByRole('button', { name: 'Ask' }).click()
-    await expect.element(page.getByText(OPTIONS.message)).toBeVisible()
-    await page.getByRole('button', { name: CANCEL }).click()
-    await expect.poll(() => onAnswer).toHaveBeenCalledExactlyOnceWith(false)
-    await expect.poll(() => page.getByText(OPTIONS.message).query()).toBeNull()
-  },
-)
+const cancel = () => page.getByRole('button', { name: CANCEL }).click()
+const escape = () => userEvent.keyboard('{Escape}')
+
+it.each([
+  ['Cancel', 'touch', cancel],
+  ['Cancel', 'pointer', cancel],
+  ['Escape', 'touch', escape],
+  ['Escape', 'pointer', escape],
+  ['a backdrop click', 'pointer', () => pressPage({ position: { x: 10, y: 10 } })],
+] as const)('confirm resolves false from %s on %s', async (_way, density, decline) => {
+  const onAnswer = vi.fn()
+  renderWithProviders(<ConfirmButton onAnswer={onAnswer} />, { density })
+  await page.getByRole('button', { name: 'Ask' }).click()
+  await expect.element(page.getByText(OPTIONS.message)).toBeVisible()
+  await decline()
+  await expect.poll(() => onAnswer).toHaveBeenCalledExactlyOnceWith(false)
+  await expect.element(page.getByText(OPTIONS.message)).not.toBeInTheDocument()
+})
 
 it.each(['touch', 'pointer'] as const)(
   'confirm resolves true only from the named action on %s',
@@ -244,18 +250,6 @@ it.each(['touch', 'pointer'] as const)(
     await page.getByRole('button', { name: 'Ask' }).click()
     await page.getByRole('button', { name: DELETE }).click()
     await expect.poll(() => onAnswer).toHaveBeenCalledExactlyOnceWith(true)
-  },
-)
-
-it.each(['touch', 'pointer'] as const)(
-  'confirm resolves false from Escape on %s',
-  async (density) => {
-    const onAnswer = vi.fn()
-    renderWithProviders(<ConfirmButton onAnswer={onAnswer} />, { density })
-    await page.getByRole('button', { name: 'Ask' }).click()
-    await expect.element(page.getByText(OPTIONS.message)).toBeVisible()
-    await userEvent.keyboard('{Escape}')
-    await expect.poll(() => onAnswer).toHaveBeenCalledExactlyOnceWith(false)
   },
 )
 
@@ -320,7 +314,7 @@ it.each(['touch', 'pointer'] as const)(
         .element() as HTMLElement
     ).click()
     await expect.poll(() => onAnswer).toHaveBeenCalledExactlyOnceWith(false)
-    await expect.poll(() => page.getByText(OPTIONS.message).query()).toBeNull()
+    await expect.element(page.getByText(OPTIONS.message)).not.toBeInTheDocument()
   },
 )
 
@@ -350,7 +344,7 @@ it.each(['touch', 'pointer'] as const)(
     await expect.poll(() => second).toHaveBeenCalledExactlyOnceWith(false)
     press('Remove asker')
     await expect.poll(() => first).toHaveBeenCalledExactlyOnceWith(false)
-    await expect.poll(() => page.getByText(OPTIONS.message).query()).toBeNull()
+    await expect.element(page.getByText(OPTIONS.message)).not.toBeInTheDocument()
   },
 )
 
@@ -374,7 +368,7 @@ it('confirm leaves a question owned by another caller open when a caller leaves'
   // A asks and is answered, so its token is stale by the time it leaves.
   await page.getByRole('button', { name: 'Ask', exact: true }).click()
   await page.getByRole('button', { name: CANCEL }).click()
-  await expect.poll(() => page.getByText(OPTIONS.message).query()).toBeNull()
+  await expect.element(page.getByText(OPTIONS.message)).not.toBeInTheDocument()
   await page.getByRole('button', { name: 'Ask B' }).click()
   await expect.element(page.getByText(OPTIONS.message)).toBeVisible()
   ;(
@@ -392,7 +386,7 @@ it('returns focus to the trigger when the pointer menu closes', async () => {
   await trigger.click()
   await expect.element(page.getByRole('menuitem', { name: 'Edit' })).toHaveFocus()
   await userEvent.keyboard('{Escape}')
-  await expect.poll(() => page.getByRole('menu').query()).toBeNull()
+  await expect.element(page.getByRole('menu')).not.toBeInTheDocument()
   await expect.element(trigger).toHaveFocus()
 })
 
@@ -405,16 +399,6 @@ it('moves between pointer menu items with the arrow keys', async () => {
   await userEvent.keyboard('{ArrowUp}')
   await expect.element(page.getByRole('menuitem', { name: 'Edit' })).toHaveFocus()
   await userEvent.keyboard('{Escape}')
-})
-
-it('confirm resolves false from a backdrop click on pointer', async () => {
-  const onAnswer = vi.fn()
-  renderWithProviders(<ConfirmButton onAnswer={onAnswer} />, { density: 'pointer' })
-  await page.getByRole('button', { name: 'Ask' }).click()
-  await expect.element(page.getByRole('alertdialog')).toBeVisible()
-  await pressPage({ position: { x: 10, y: 10 } })
-  await expect.poll(() => onAnswer).toHaveBeenCalledExactlyOnceWith(false)
-  await expect.poll(() => page.getByRole('alertdialog').query()).toBeNull()
 })
 
 it('tells assistive tech the touch trigger opens a sheet, and whether it is open', async () => {
@@ -470,7 +454,7 @@ it.each([
     .toHaveAttribute('aria-checked', 'false')
   await page.getByRole(role, { name: 'Choice B' }).click()
   await expect.poll(() => onB).toHaveBeenCalledOnce()
-  await expect.poll(() => page.getByRole('menu').query()).toBeNull()
+  await expect.element(page.getByRole('menu')).not.toBeInTheDocument()
 })
 
 it.each(['touch', 'pointer'] as const)(

@@ -85,7 +85,7 @@ it('draws no pill while nothing is chosen, and chooses on a press', async () => 
   expect(pill()).toBeNull()
   await option('Beta').click()
   await expect.element(option('Beta')).toBeChecked()
-  await expect.poll(() => pill()).not.toBeNull()
+  await expect.element(group().getByCss('[data-segment-pill]')).toBeInTheDocument()
   expect(onChange.mock.calls).toEqual([['b']])
 })
 

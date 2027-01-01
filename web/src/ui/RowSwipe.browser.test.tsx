@@ -370,7 +370,7 @@ it('never selects a row from a swipe or a hold', async () => {
   await longPress(row)
   await expect.element(page.getByRole('menuitem', { name: 'Edit' })).toBeVisible()
   await page.getByRole('button', { name: CANCEL }).click()
-  await expect.poll(() => page.getByRole('dialog').query()).toBeNull()
+  await expect.element(page.getByRole('dialog')).not.toBeInTheDocument()
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   try {
     await swipeLeft(row, 120)
@@ -706,7 +706,7 @@ it("runs a remounted row's action though its last swipe was never reported", asy
     vi.useRealTimers()
   }
   rerender(list(false))
-  await expect.poll(() => row().query()).toBeNull()
+  await expect.element(row()).not.toBeInTheDocument()
   rerender(list(true))
   await expect.element(row()).toBeInTheDocument()
   // A click with no pointerdown before it is a screen reader's activation.
@@ -733,7 +733,7 @@ it("runs a row's action on pointer though its last touch swipe was never reporte
   }
   // A mouse arriving swaps the swipe layer out of the same row.
   document.documentElement.dataset.density = 'pointer'
-  await expect.poll(() => row.element().querySelector('[data-swipe]')).toBeNull()
+  await expect.element(row.getByCss('[data-swipe]')).not.toBeInTheDocument()
   ;(row.element() as HTMLElement).click()
   await expect.poll(() => onRowAction).toHaveBeenCalledWith('1')
 })

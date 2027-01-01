@@ -29,7 +29,7 @@ import {
   tuneRow,
   userTuneRow,
 } from '../../test/rows'
-import { MUST_SPLIT } from '../../text/format'
+import { MUST_SPLIT, RECORDING } from '../../text/format'
 import { PREMIUM_RECORDINGS_TITLE } from '../plan/planCopy'
 import { AnalyticsProvider } from '../../usage/AnalyticsProvider'
 import { recordingAnalytics } from '../../usage/testing'
@@ -272,7 +272,7 @@ it("the phone's filter row holds only the set filters, never a Filters capsule",
   await expect.element(filterRow()).not.toBeInTheDocument()
   await storeFilters(SOURCE_SET)
   await expect.element(filterRow()).toBeVisible()
-  await expect.poll(() => filterRow().getByRole('button').elements()).toHaveLength(1)
+  await expect.element(filterRow().getByRole('button')).toHaveLength(1)
   await expect
     .element(filterRow().getByRole('button', { name: removeFilterLabel(SOURCE_TOKEN) }))
     .toBeVisible()
@@ -411,9 +411,9 @@ it('moves between rows with the arrows and leaves the open tune alone on wide', 
   const [first, second] = rows
   first!.focus()
   await userEvent.keyboard('{ArrowDown}')
-  await expect.poll(() => document.activeElement).toBe(second)
+  await expect.element(second!).toHaveFocus()
   await userEvent.keyboard('{ArrowUp}')
-  await expect.poll(() => document.activeElement).toBe(first)
+  await expect.element(first!).toHaveFocus()
   await expect.poll(() => router.state.location.pathname).toBe(`${RECORDINGS.root}/joy`)
   await expect.element(detailTitle).toHaveTextContent("Soldier's Joy")
 })
@@ -458,6 +458,9 @@ it.each<[string, string, (line: DOMRect) => { x: number; y: number }]>([
   const line = row('Joy recording').getByRole('button', { name: openTuneName("Soldier's Joy") })
   await expect.element(line).toBeVisible()
   await tapAt(at(line.element().getBoundingClientRect()))
+  await expect
+    .element(page.getByRole('main', { name: opened === 'the tune' ? TUNE : RECORDING }))
+    .toBeVisible()
   await expect
     .poll(() => router.state.location.pathname)
     .toBe(opened === 'the tune' ? `${RECORDINGS.root}/line` : `${RECORDINGS.root}/recording/r2`)
@@ -538,14 +541,13 @@ it('draws no placeholder rows when a search matches no recording', async () => {
   expect(placeholderRows()).toBe(0)
 })
 
-it('draws recording rows on an empty screen, with an import that opens the audio picker', async () => {
+it('an import on an empty screen opens the audio picker', async () => {
   await show()
   await expect.element(column().getByText(NO_RECORDINGS_HINT)).toBeVisible()
-  await expect.poll(placeholderRows).toBeGreaterThan(0)
   const input = column().element().querySelector<HTMLInputElement>('input[type="file"]')!
   const picked = vi.spyOn(input, 'click').mockImplementation(() => {})
   const imports = column().getByRole('button', { name: IMPORT_AUDIO })
-  await expect.poll(() => imports.elements().length).toBe(2)
+  await expect.element(imports).toHaveLength(2)
   await imports.last().click()
   await expect.poll(() => picked).toHaveBeenCalledOnce()
 })

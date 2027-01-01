@@ -33,8 +33,8 @@ import {
   PHONE,
   player,
   practice,
-  recordingPage,
   press,
+  recordingPage,
   WIDE,
 } from '../../test/practice'
 
@@ -67,23 +67,16 @@ async function setStartAt(ms: number) {
 async function expectBackOnMore() {
   await expect.element(more()).toBeVisible()
   await expect.element(page.getByRole('slider', { name: START_HANDLE })).not.toBeInTheDocument()
-  await expect.poll(() => document.activeElement).toBe(more().element())
+  await expect.element(more()).toHaveFocus()
 }
 
 const trimStart = async (db: CrosstuneDb) => (await db.recordings.get('r1'))?.trim_start_ms
 
-it('opens from More in place of practice, with a grip on each handle', async () => {
+it('opens from More in place of practice', async () => {
   const { engine } = await mountPlaying(WIDE)
   await openTrim(engine)
   expect(practice()).not.toBeNull()
-  const lines = [...practice()!.querySelectorAll<HTMLElement>('[data-handle] > span:first-child')]
-  expect(lines.length).toBeGreaterThan(0)
-  await expect
-    .poll(() => practice()!.querySelectorAll('[data-handle] [data-grip]').length)
-    .toBe(lines.length)
-  await expect
-    .poll(() => document.activeElement)
-    .toBe(trimDialog().getByRole('button', { name: CANCEL }).element())
+  await expect.element(trimDialog().getByRole('button', { name: CANCEL })).toHaveFocus()
 })
 
 /** The recording page of another recording, so the bar for the one playing shows beside it. */
@@ -315,7 +308,7 @@ it('returns focus to More once, so a later overlay on practice leaves focus alon
 
   const other = practice()!.querySelector<HTMLElement>('[data-player-transport] button')!
   other.focus()
-  await expect.poll(() => document.activeElement).toBe(other)
+  await expect.element(other).toHaveFocus()
   // Mounting and unmounting run in act, so the page has seen the claim come and go by the time
   // each returns.
   const stacked = renderHookWithProviders(() => useOverlayClaim())

@@ -9,6 +9,7 @@ import {
   SPEED_LABEL,
 } from '../../ui/player/playerToolCopy'
 import { NEXT_TUNE, SKIP_BACK, SKIP_FORWARD } from '../../ui/player/Transport'
+import { embedFrame, expectEmbedPlaying } from '../../test/embed'
 import { openTestDb } from '../../test/db'
 import { recordingPage } from '../../test/practice'
 import { fakePlaybackEngine, fakePlayer } from '../../test/providers'
@@ -187,7 +188,7 @@ it('the full player shows no practice tools', async () => {
 it('opening the full player keeps the same embed iframe', async () => {
   const { db } = await mount('/catalog/t9', seedLink)
   await page.getByRole('row', { name: new RegExp(YOUTUBE_TITLE) }).click()
-  await expect.poll(() => document.querySelector('iframe')).not.toBeNull()
+  await expect.element(embedFrame()).toBeInTheDocument()
   const frame = document.querySelector('iframe')!
   const parent = frame.parentElement
   const src = frame.src
@@ -211,9 +212,9 @@ it('opening the full player keeps the same embed iframe', async () => {
 it("a single link's full player keeps the bar's Stop, plays and stops its embed, with no skips", async () => {
   await mount('/catalog/t9', seedLink)
   await page.getByRole('row', { name: new RegExp(YOUTUBE_TITLE) }).click()
-  await expect.poll(() => document.querySelector('iframe')).not.toBeNull()
+  await expect.element(embedFrame()).toBeInTheDocument()
   await bar().getByRole('button', { name: STOP, exact: true }).click()
-  await expect.poll(() => document.querySelector('iframe')).toBeNull()
+  await expect.element(embedFrame()).not.toBeInTheDocument()
 
   const sheet = await openFullPlayer(YOUTUBE_TITLE)
   // An embed's place belongs to its service, so nothing here can skip through it.
@@ -223,9 +224,9 @@ it("a single link's full player keeps the bar's Stop, plays and stops its embed,
   expect(document.querySelector('iframe')).toBeNull()
 
   await sheet.getByRole('button', { name: PLAY, exact: true }).click()
-  await expect.poll(() => document.querySelector('iframe')?.src).toContain('autoplay=1')
+  await expectEmbedPlaying()
   await sheet.getByRole('button', { name: STOP, exact: true }).click()
-  await expect.poll(() => document.querySelector('iframe')).toBeNull()
+  await expect.element(embedFrame()).not.toBeInTheDocument()
 })
 
 it('Open Recording ends the list and opens the recording page with nothing playing', async () => {
@@ -256,7 +257,7 @@ it.each([
         .element(bar().getByRole('button', { name: OPEN_RECORDING(title) }))
         .toBeInTheDocument()
       const next = (expand ? fullPlayer(title) : bar()).getByRole('button', { name: NEXT_TUNE })
-      await expect.poll(() => document.activeElement).toBe(next.element())
+      await expect.element(next).toHaveFocus()
       await userEvent.keyboard('{Enter}')
     }
   },
@@ -376,7 +377,7 @@ it.each([
   const close = page.getByRole('menuitem', { name: CLOSE_PLAYER })
   await expect.element(close).toBeVisible()
   // The press React Aria makes after the hold leaves focus in the sheet.
-  await expect.poll(() => document.activeElement).toBe(close.element())
+  await expect.element(close).toHaveFocus()
   // The menu's sheet is the one dialog: the full player stays down.
   expect(page.getByRole('dialog').elements()).toHaveLength(1)
   unchanged()
@@ -430,9 +431,7 @@ it("lowers the full player and focuses the bar's Close when the list stops", asy
   await sheet.getByRole('button', { name: NEXT_TUNE }).click()
   await expect.element(bar().getByText(NOTHING_LEFT)).toBeVisible()
   await expect.element(page.getByRole('dialog')).not.toBeInTheDocument()
-  await expect
-    .poll(() => document.activeElement)
-    .toBe(bar().getByRole('button', { name: CLOSE_PLAYER }).element())
+  await expect.element(bar().getByRole('button', { name: CLOSE_PLAYER })).toHaveFocus()
 })
 
 it('Close Player in the full player ends the list like the bar does, and returns focus to the Play button that started it', async () => {
@@ -452,8 +451,8 @@ it('Close Player in the full player ends the list like the bar does, and returns
       },
     ])
   await expect
-    .poll(() => document.activeElement)
-    .toBe(page.getByRole('main').getByRole('button', { name: PLAY, exact: true }).element())
+    .element(page.getByRole('main').getByRole('button', { name: PLAY, exact: true }))
+    .toHaveFocus()
 })
 
 it('Hide Player lowers the sheet and keeps the list playing', async () => {
@@ -469,7 +468,7 @@ it('Hide Player lowers the sheet and keeps the list playing', async () => {
 it('the embed follows its box when content above it grows', async () => {
   await mount('/catalog/t9', seedLink)
   await page.getByRole('row', { name: new RegExp(YOUTUBE_TITLE) }).click()
-  await expect.poll(() => document.querySelector('iframe')).not.toBeNull()
+  await expect.element(embedFrame()).toBeInTheDocument()
   const frame = document.querySelector('iframe')!
   const sheet = await openFullPlayer(YOUTUBE_TITLE)
   const box = sheet.element().querySelector('[data-embed-box]')!
@@ -493,7 +492,7 @@ it('the embed follows its box when content above it grows', async () => {
 it('the embed follows its box while the sheet is dragged', async () => {
   await mount('/catalog/t9', seedLink, { density: 'touch' })
   await page.getByRole('row', { name: new RegExp(YOUTUBE_TITLE) }).click()
-  await expect.poll(() => document.querySelector('iframe')).not.toBeNull()
+  await expect.element(embedFrame()).toBeInTheDocument()
   const frame = document.querySelector('iframe')!
   const sheet = await openFullPlayer(YOUTUBE_TITLE)
   const box = sheet.element().querySelector('[data-embed-box]')!

@@ -67,7 +67,7 @@ it('fits the whole accuracy circle of a loose fix', async () => {
 })
 
 /** The map itself, which the message that takes its place is not. */
-const drawn = (container: HTMLElement) => container.querySelector('[aria-hidden]')
+const drawnMap = page.getByCss('body > div [aria-hidden]').first()
 
 it('says nothing while MapKit loads, then that the map is unavailable when it cannot', async () => {
   let resolve: (value: null) => void = () => {}
@@ -100,7 +100,7 @@ it('says the map needs a connection when the browser is offline', async () => {
 })
 
 it('draws the map and its mark again once the browser is back online', async () => {
-  const { container, seen } = setup({ accuracyM: 20 })
+  const { seen } = setup({ accuracyM: 20 })
   await expect.poll(() => seen.annotations.length).toBe(1)
   const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
   act(() => void window.dispatchEvent(new Event('offline')))
@@ -109,8 +109,8 @@ it('draws the map and its mark again once the browser is back online', async () 
   onLine.mockReturnValue(true)
   act(() => void window.dispatchEvent(new Event('online')))
 
-  await expect.poll(() => drawn(container)).not.toBeNull()
-  expect(seen.maps.at(-1)!.element).toBe(drawn(container))
+  await expect.element(drawnMap).toBeInTheDocument()
+  expect(seen.maps.at(-1)!.element).toBe(drawnMap.element())
   expect(seen.annotations).toHaveLength(1)
 })
 
@@ -144,48 +144,48 @@ it('says the map is unavailable when MapKit reports Too Many Requests', async ()
 })
 
 it('keeps the map through an error that leaves MapKit usable', async () => {
-  const { container, seen, dispatch } = setup({ accuracyM: 20 })
+  const { seen, dispatch } = setup({ accuracyM: 20 })
   await expect.poll(() => seen.maps.length).toBe(1)
   act(() => dispatch('error', { status: 'Network Error' }))
-  expect(drawn(container)).not.toBeNull()
+  expect(drawnMap.query()).not.toBeNull()
   expect(seen.maps[0]!.destroyed).toBe(false)
 })
 
 it('draws the map again once MapKit configures itself after a throttle', async () => {
-  const { container, seen, dispatch } = setup({ accuracyM: 20 })
+  const { seen, dispatch } = setup({ accuracyM: 20 })
   await expect.poll(() => seen.maps.length).toBe(1)
   act(() => dispatch('error', { status: 'Too Many Requests' }))
-  await expect.poll(() => drawn(container)).toBeNull()
+  await expect.element(drawnMap).not.toBeInTheDocument()
 
   act(() => dispatch('configuration-change', { status: 'Refreshed' }))
 
   await expect.poll(() => seen.maps.length).toBe(2)
-  await expect.element(drawn(container) as HTMLElement).toBeInTheDocument()
+  await expect.element(drawnMap).toBeInTheDocument()
 })
 
 it('keeps the map gone once MapKit refuses its token', async () => {
-  const { container, seen, dispatch } = setup({ accuracyM: 20 })
+  const { seen, dispatch } = setup({ accuracyM: 20 })
   await expect.poll(() => seen.maps.length).toBe(1)
   act(() => dispatch('error', { status: 'Unauthorized' }))
-  await expect.poll(() => drawn(container)).toBeNull()
+  await expect.element(drawnMap).not.toBeInTheDocument()
 
   act(() => dispatch('configuration-change', { status: 'Refreshed' }))
 
-  await expect.poll(() => drawn(container)).toBeNull()
+  await expect.element(drawnMap).not.toBeInTheDocument()
   expect(seen.maps).toHaveLength(1)
 })
 
 it('lets a half-built map go when the pin cannot be added', async () => {
-  const { container, seen, load } = setup({ accuracyM: 20 }, { decorationFails: true })
+  const { seen, load } = setup({ accuracyM: 20 }, { decorationFails: true })
   await expect.poll(() => load.mock.calls.length).toBe(1)
   await expect.poll(() => seen.maps.length).toBe(1)
-  await expect.poll(() => drawn(container)).toBeNull()
+  await expect.element(drawnMap).not.toBeInTheDocument()
   expect(seen.maps[0]!.destroyed).toBe(true)
   expect(Sentry.captureException).toHaveBeenCalledOnce()
 })
 
 it('keeps the map out of session replay', async () => {
-  const { container, seen } = setup({ accuracyM: 20 })
+  const { seen } = setup({ accuracyM: 20 })
   await expect.poll(() => seen.maps.length).toBe(1)
-  expect(drawn(container)).toHaveClass('ph-no-capture')
+  expect(drawnMap.element()).toHaveClass('ph-no-capture')
 })

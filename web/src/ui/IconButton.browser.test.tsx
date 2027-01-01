@@ -78,7 +78,7 @@ it('shows a tooltip on pointer only', async () => {
   await userEvent.click(touch)
   await userEvent.unhover(touch)
   await userEvent.hover(touch)
-  await expect.poll(() => document.querySelector('[role="tooltip"]')).toBeNull()
+  await expect.element(page.getByCss('[role="tooltip"]')).not.toBeInTheDocument()
 })
 
 it('keeps its focus when the density changes', async () => {

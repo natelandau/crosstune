@@ -271,9 +271,9 @@ it('selects across two sections with Cmd-click then Shift-click, and opens nothi
   ])
   const player = fakePlayer()
   const { router } = await show(player)
-  await expect.poll(() => page.getByRole('grid').elements().length).toBe(2)
+  await expect.element(page.getByRole('grid')).toHaveLength(2)
   const rows = () => page.getByRole('row').elements()
-  await expect.poll(() => rows().length).toBe(5)
+  await expect.element(page.getByRole('row')).toHaveLength(5)
   const title = (index: number) =>
     page.elementLocator(rows()[index]!.querySelector('[data-row-title]')!)
   const selected = () => rows().map((element) => element.getAttribute('aria-selected') === 'true')
@@ -304,10 +304,12 @@ it('drags along the marks from one section into the next', async () => {
   ])
   await renderApp({ path: RECORDINGS.root, db, frame: PHONE, density: 'touch' })
   const rows = () => page.getByRole('row').elements()
-  await expect.poll(() => rows().length).toBe(4)
+  await expect.element(page.getByRole('row')).toHaveLength(4)
   await startSelecting()
   const mark = (index: number) => rows()[index]!.querySelector('[data-selection-mark]')!
-  await expect.poll(() => mark(3)).not.toBeNull()
+  await expect
+    .element(page.getByRole('row').nth(3).getByCss('[data-selection-mark]'))
+    .toBeInTheDocument()
   const selected = () => rows().map((element) => element.getAttribute('aria-selected') === 'true')
   const finger = holdTouch(page.elementLocator(mark(1)))
   const from = center(mark(1))

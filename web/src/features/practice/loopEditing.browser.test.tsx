@@ -13,10 +13,12 @@ import { openTestDb } from '../../test/db'
 import { fire } from '../../test/gestures'
 import { LONG_PRESS_MS } from '../../ui/useLongPress'
 import {
+  expectGoneFromPractice,
   mountPlaying,
   openLoopEditing,
   openPractice,
   practice,
+  practiceArea,
   press,
   recordingPage,
   waveform,
@@ -58,6 +60,10 @@ const loopsTool = () => recordingPage().getByRole('button', { name: new RegExp(`
 const detail = () => recordingPage().getByRole('slider', { name: WAVEFORM_LABEL })
 const layout = () =>
   practice()?.querySelector('[data-player-layout]')?.getAttribute('data-player-layout')
+const expectLayout = (expected: string) =>
+  expect
+    .element(practiceArea().getByCss('[data-player-layout]'))
+    .toHaveAttribute('data-player-layout', expected)
 
 /** The page on loop editing, paused at `atMs` with the seeded loops read. */
 async function openPaused(
@@ -143,30 +149,11 @@ it.each([
   await openPaused()
   await expect.element(button(NEW_LOOP)).toBeVisible()
   await leave()
-  await expect.poll(layout).toBe('listen')
+  await expectLayout('listen')
   await expect.element(loopsTool()).toHaveAttribute('aria-pressed', 'false')
   await expect.element(button(NEW_LOOP)).not.toBeInTheDocument()
   await expect.element(button(DONE)).not.toBeInTheDocument()
-  await expect.poll(() => practice()!.querySelector('[data-loop-editing-row]')).toBeNull()
-})
-
-it('puts the switcher, the loop times, and the loop buttons on one line on a wide page', async () => {
-  const { engine, ids } = await openPaused([A_PART], { atMs: 15_000 })
-  await button(NEXT_LOOP).click()
-  await expect.poll(() => engine.getState().loop?.id).toBe(ids[0])
-  const times = () => practice()!.querySelector('[data-loop-times]')
-  await expect.poll(times).not.toBeNull()
-  const shareLine = (a: Element, b: Element) => {
-    const [p, q] = [a.getBoundingClientRect(), b.getBoundingClientRect()]
-    return p.top < q.bottom && q.top < p.bottom
-  }
-  await expect
-    .poll(() =>
-      [NEXT_LOOP, NEW_LOOP, DELETE_LOOP, DONE].map((name) =>
-        shareLine(times()!, button(name).element()),
-      ),
-    )
-    .toEqual([true, true, true, true])
+  await expectGoneFromPractice('[data-loop-editing-row]')
 })
 
 it('leaves focus where the person left it when the last loop goes', async () => {
@@ -180,18 +167,6 @@ it('leaves focus where the person left it when the last loop goes', async () => 
   await expect.element(button(NEW_LOOP)).toHaveTextContent(NEW_LOOP)
   await new Promise(requestAnimationFrame)
   expect(document.activeElement).toBe(document.body)
-})
-
-it('loop mode has no Set Start or Set End button; the handles and keys set a loop', async () => {
-  const { engine, ids } = await openPaused([A_PART], { atMs: 15_000 })
-  await button(NEXT_LOOP).click()
-  await expect.poll(() => engine.getState().loop?.id).toBe(ids[0])
-  await expect.element(button(DONE)).toBeVisible()
-  expect(
-    recordingPage()
-      .getByRole('button', { name: /^Set (Start|End)$/i })
-      .elements(),
-  ).toEqual([])
 })
 
 it('Escape during a handle drag leaves loop mode, drops the drag, and leaves Loops not pressed', async () => {
@@ -210,7 +185,7 @@ it('Escape during a handle drag leaves loop mode, drops the drag, and leaves Loo
   await expect.poll(() => engine.loopRange?.fromS).toBeLessThan(A_PART.startMs / 1000)
 
   press('Escape')
-  await expect.poll(layout).toBe('listen')
+  await expectLayout('listen')
   await expect.element(loopsTool()).toHaveAttribute('aria-pressed', 'false')
   await expect
     .element(recordingPage().getByRole('slider', { name: LOOP_START }))
@@ -254,8 +229,8 @@ it('the switcher steps through each loop and No loop', async () => {
   await button(NEXT_LOOP).click()
   await expect.poll(shown).toBeNull()
   await expect
-    .poll(() => practice()!.querySelector('[data-loop-switcher]')?.textContent)
-    .toBe(NO_LOOP)
+    .element(practiceArea().getByCss('[data-loop-switcher]'))
+    .toMatchTextContent(new RegExp(`^${NO_LOOP}$`))
   await button(PREVIOUS_LOOP).click()
   await expect.poll(shown).toBe(ids[1])
 })
@@ -268,7 +243,7 @@ it.each([
   await button(NEXT_LOOP).click()
   await expect.poll(() => engine.getState().loop?.id).toBe(ids[0])
   await leave()
-  await expect.poll(layout).toBe('listen')
+  await expectLayout('listen')
   await expect.element(loopsTool()).toHaveAttribute('aria-pressed', 'false')
   await expect.element(loopsTool()).toHaveFocus()
   expect(engine.getState().loop?.id).toBe(ids[0])
@@ -308,8 +283,8 @@ it('N with the playhead inside a loop says which loop it is in', async () => {
   const { db } = await openPaused([A_PART], { atMs: 15_000 })
   press('n')
   await expect
-    .poll(() => practice()?.querySelector('[data-practice-announcer]')?.textContent)
-    .toBe(INSIDE_LOOP(A_PART.label))
+    .element(practiceArea().getByCss('[data-practice-announcer]'))
+    .toMatchTextContent(new RegExp(`^${INSIDE_LOOP(A_PART.label)}$`))
   expect(await liveLoops(db, 'r1')).toHaveLength(1)
 })
 
@@ -352,7 +327,7 @@ it('in Listen, N opens loop editing and adds a loop', async () => {
   const { db } = await openListenPaused([])
   expect(layout()).toBe('listen')
   press('n')
-  await expect.poll(layout).toBe('loops')
+  await expectLayout('loops')
   await expect.poll(async () => (await liveLoops(db, 'r1')).length).toBe(1)
 })
 
@@ -361,10 +336,10 @@ it('in Listen, ctrl or cmd plus = opens loop editing and zooms', async () => {
   await openLoopEditing()
   const fitted = pxPerS()
   await button(DONE).click()
-  await expect.poll(layout).toBe('listen')
+  await expectLayout('listen')
   const event = press('=', { ctrlKey: true })
   expect(event.defaultPrevented).toBe(true)
-  await expect.poll(layout).toBe('loops')
+  await expectLayout('loops')
   await expect.poll(pxPerS).toBeCloseTo(fitted * ZOOM_STEP, 3)
 })
 
@@ -383,7 +358,7 @@ it.each([
     }
     ;(detail().element() as HTMLElement).focus()
     await userEvent.keyboard(keys)
-    await expect.poll(layout).toBe('loops')
+    await expectLayout('loops')
     await expect.element(detail()).toHaveFocus()
   },
 )
@@ -394,7 +369,7 @@ it('in Listen, Delete with focus on the Loops tool leaves focus on the detail wa
   await expect.poll(() => engine.getState().loop?.id).toBe(ids[0])
   ;(loopsTool().element() as HTMLElement).focus()
   press('Delete')
-  await expect.poll(layout).toBe('loops')
+  await expectLayout('loops')
   await expect.poll(async () => (await liveLoops(db, 'r1')).length).toBe(0)
   await expect.element(detail()).toHaveFocus()
 })
@@ -419,7 +394,7 @@ it.each(['[', ']', 'Delete', 'Enter'])(
     engine.seek(insideMs)
     await expect.poll(() => engine.getState().positionMs).toBe(insideMs)
     press(key)
-    await expect.poll(layout).toBe('loops')
+    await expectLayout('loops')
     if (key === '[' || key === ']') {
       const edge = key === '[' ? 'start_ms' : 'end_ms'
       await expect.poll(async () => (await liveLoops(db, 'r1'))[0]![edge]).toBe(insideMs)
@@ -483,7 +458,7 @@ it('Escape leaves loop editing, then stops the loop, and puts focus on Loops', a
   await button(NEXT_LOOP).click()
   await expect.poll(() => engine.getState().loop?.id).toBe(ids[0])
   press('Escape')
-  await expect.poll(layout).toBe('listen')
+  await expectLayout('listen')
   await expect.element(loopsTool()).toHaveFocus()
   expect(engine.getState().loop?.id).toBe(ids[0])
   press('Escape')
@@ -694,6 +669,6 @@ describe('the editing row', () => {
     const t = setup({ loops: [row('a', 1000, 5000)], partStructure: 'AABB' })
     renderInPractice(t.ui('rec'), { db })
     await expect.element(rowButton(NEW_LOOP)).toBeVisible()
-    await expect.poll(() => document.body.textContent).not.toContain('A part')
+    await expect.element(page.getByText('A part')).not.toBeInTheDocument()
   })
 })

@@ -273,7 +273,7 @@ it.each([
   const row = sidebar().getByRole('button', { name: STATUS_LABELS.learning, exact: true })
   await expect.element(row).toHaveAttribute('aria-current', 'page')
   await expect.poll(() => document.documentElement.dataset.scheme).toBe(dark ? 'dark' : 'light')
-  await expect.poll(() => row.element().querySelector('[data-count]')).not.toBeNull()
+  await expect.element(row.getByCss('[data-count]')).toBeInTheDocument()
   const count = row.element().querySelector('[data-count]')!
   const background = paintedBackground(row.element().parentElement!)
   // The row eases into its tint, so measure once the transition has run.
@@ -436,9 +436,9 @@ it('tabs from the sidebar to the content column, then the detail column, on wide
   await expect.poll(() => paneOf(document.activeElement)).toBe('sidebar')
   const visited = ['sidebar']
   for (let press = 0; press < 80 && visited.at(-1) !== 'detail'; press++) {
-    const before = document.activeElement
+    const before = document.activeElement as HTMLElement
     await userEvent.keyboard('{Tab}')
-    await expect.poll(() => document.activeElement).not.toBe(before)
+    await expect.element(before).not.toHaveFocus()
     const pane = paneOf(document.activeElement)
     if (pane && pane !== visited.at(-1)) visited.push(pane)
   }

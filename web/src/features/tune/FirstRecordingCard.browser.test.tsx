@@ -56,7 +56,7 @@ it('shows the refusal only after a tap, and not again on a later offline spell',
   await button(SEARCH_ONLINE).click()
   await expect.element(page.getByText(REASON)).toBeVisible()
   rerender(card(undefined))
-  await expect.poll(() => page.getByText(REASON).query()).toBeNull()
+  await expect.element(page.getByText(REASON)).not.toBeInTheDocument()
   rerender(card(REASON))
   await expect.element(button(SEARCH_ONLINE)).toBeVisible()
   expect(page.getByText(REASON).query()).toBeNull()

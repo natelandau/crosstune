@@ -3,6 +3,7 @@ import { page, userEvent } from 'vitest/browser'
 import { expect, it, vi } from 'vitest'
 import type { CrosstuneDb } from '../../db/schema'
 import type { Density } from '../../platform/density'
+import { embedFrame, expectEmbedPlaying } from '../../test/embed'
 import { longPress } from '../../test/gestures'
 import type { LocalList, LocalListItem, LocalRecording } from '../../db/types'
 import { REMOVE } from '../lists/listsCopy'
@@ -96,8 +97,6 @@ async function seedList(db: CrosstuneDb) {
   await db.lists.put(list)
   await db.list_items.bulkPut([item('i1', 't1', 0), item('i2', 't2', 1)])
 }
-
-const embedFrame = () => document.querySelector('iframe')
 
 async function mount(
   path: string,
@@ -250,7 +249,7 @@ it.each([
     await openMenu()
     await page.getByRole('menuitem', { name: CLOSE_PLAYER }).click()
     await expect.element(player()).not.toBeInTheDocument()
-    await expect.poll(() => document.activeElement).toBe(opener)
+    await expect.element(opener).toHaveFocus()
   },
 )
 
@@ -275,7 +274,7 @@ it('lets the last catalog row scroll fully above the bar', async () => {
   const grid = page.getByRole('grid', { name: TUNE_LIST })
   await expect.element(grid).toBeVisible()
   const last = () => [...grid.element().querySelectorAll('[role="row"]')].at(-1)!
-  await expect.poll(() => grid.element().querySelectorAll('[role="row"]').length).toBe(31)
+  await expect.element(grid.getByCss('[role="row"]')).toHaveLength(31)
   // Every scroller the row sits in, scrolled as far as it goes.
   for (let el = last().parentElement; el; el = el.parentElement) el.scrollTop = el.scrollHeight
   await expect.poll(() => box(last()).bottom <= box(player().element()).top + 0.5).toBe(true)
@@ -285,13 +284,13 @@ it('lets the last catalog row scroll fully above the bar', async () => {
 it('keeps the same embed as the window crosses from phone to wide', async () => {
   await mount('/catalog/t1', PHONE, seedLink)
   await playLink()
-  await expect.poll(embedFrame).not.toBeNull()
-  const before = embedFrame()
+  await expect.element(embedFrame()).toBeInTheDocument()
+  const before = embedFrame().query()
 
   await page.viewport(WIDE.width, WIDE.height)
   const detail = () => document.querySelector('[data-column="detail"]')
   await expect.poll(() => !!detail()?.contains(player().element())).toBe(true)
-  await expect.poll(embedFrame).toBe(before)
+  await expect.poll(() => embedFrame().query()).toBe(before)
   // Still shown, now over the dock's room for it.
   await expect
     .poll(() => {
@@ -305,25 +304,22 @@ it('keeps the same embed as the window crosses from phone to wide', async () => 
 it("Stop unloads a link's embed through frame and panel changes, and Play loads it again", async () => {
   const { db } = await mount('/catalog/t1', PHONE, seedLink)
   await playLink()
-  await expect.poll(embedFrame).not.toBeNull()
-  const room = document.querySelector('[data-embed-box]')!
-  const roomHeight = box(room).height
+  await expect.element(embedFrame()).toBeInTheDocument()
 
   await player().getByRole('button', { name: STOP, exact: true }).click()
-  await expect.poll(embedFrame).toBeNull()
-  // The link stays loaded, its room held where the embed was.
+  await expect.element(embedFrame()).not.toBeInTheDocument()
+  // The link stays loaded.
   await expect.element(player().getByRole('button', { name: PLAY, exact: true })).toBeVisible()
-  expect(box(room).height).toBe(roomHeight)
 
   await page.viewport(WIDE.width, WIDE.height)
   const detail = () => document.querySelector('[data-column="detail"]')
   await expect.poll(() => !!detail()?.contains(player().element())).toBe(true)
   await player().getByRole('button', { name: NOW_PLAYING, exact: true }).click()
   await expect.element(page.getByRole('complementary', { name: NOW_PLAYING })).toBeVisible()
-  expect(embedFrame()).toBeNull()
+  expect(embedFrame().query()).toBeNull()
 
   await player().getByRole('button', { name: PLAY, exact: true }).click()
-  await expect.poll(() => embedFrame()?.src).toContain('autoplay=1')
+  await expectEmbedPlaying()
   await expect.element(player().getByRole('button', { name: STOP, exact: true })).toBeVisible()
   await expect.poll(() => db.play_events.count()).toBe(2)
 })

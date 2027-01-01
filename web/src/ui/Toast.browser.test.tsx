@@ -50,7 +50,7 @@ it('keeps focus out of a dropped Undo', async () => {
   await expect.element(undoButton()).toHaveFocus()
   act(() => toast!.dropUndo(id))
   await expect.element(undoButton()).not.toBeInTheDocument()
-  await expect.poll(() => document.activeElement).toBe(origin)
+  await expect.element(origin).toHaveFocus()
 })
 
 it('runs its action once, also when pressed again as it leaves', async () => {

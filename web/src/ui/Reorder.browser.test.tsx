@@ -419,14 +419,8 @@ it('opens the actions on a horizontal swipe, and does not reorder', async () => 
   renderWithProviders(<Tunes onReorder={onReorder} withActions />, { density: 'touch' })
   await swipeLeft(page.getByRole('row', { name: /Forked Deer/ }), 120)
   await expect
-    .poll(() =>
-      page
-        .getByRole('row', { name: /Forked Deer/ })
-        .element()
-        .querySelector('[data-swipe]')
-        ?.getAttribute('data-swipe'),
-    )
-    .toBe('open')
+    .element(page.getByRole('row', { name: /Forked Deer/ }).getByCss('[data-swipe]'))
+    .toHaveAttribute('data-swipe', 'open')
   expect(onReorder).not.toHaveBeenCalled()
   expect(shownTitles()).toEqual(TUNES.map((tune) => tune.title))
 })

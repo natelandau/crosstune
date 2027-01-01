@@ -16,6 +16,10 @@ const lint = async (source: string, filePath: string) => {
   return results[0]?.messages ?? []
 }
 
+// Outside a test's time limit: the first read of the config imports every ESLint plugin, which
+// takes seconds on a busy computer.
+await eslint.calculateConfigForFile(`${webRoot}src/features/tune/Example.tsx`)
+
 const button = `import { Button } from 'react-aria-components'\nexport const X = () => <Button />\n`
 const raw = `export const X = () => <button type="button" />\n`
 const range = `export const X = () => <input type="range" />\n`

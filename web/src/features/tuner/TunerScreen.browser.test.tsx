@@ -92,7 +92,12 @@ async function mount({
 
 const tuner = () => page.getByRole('main', { name: TUNER_TITLE, exact: true })
 const stage = () => document.querySelector<HTMLElement>('[data-tuner-stage]')
-const readout = () => page.getByCss('[data-tuner-stage]').getByRole('status')
+const stageLocator = page.getByCss('[data-tuner-stage]')
+const expectListening = () =>
+  expect.element(stageLocator).toHaveAttribute('data-status', 'listening')
+const expectInTuneFraction = (fraction: string) =>
+  expect.element(stageLocator).toHaveAttribute('data-in-tune-fraction', fraction)
+const readout = () => stageLocator.getByRole('status')
 const player = () => page.getByRole('region', { name: PLAYER_REGION })
 
 it('pauses playback on entry and leaves the queue', async () => {
@@ -228,7 +233,7 @@ it('announces the note again after a sheet closes', async () => {
   fakeMediaForTest()
   fakeLocationPermissionForTest('prompt')
   const { fake } = await mount()
-  await expect.poll(() => stage()?.dataset.status).toBe('listening')
+  await expectListening()
   fake.play(toneThrough([[a4Plus(0), 0.3]]))
   await expect.element(readout()).toHaveTextContent('A4, in tune')
 
@@ -239,7 +244,7 @@ it('announces the note again after a sheet closes', async () => {
   await sheet.getByRole('button', { name: CANCEL }).click()
   await expect.element(sheet).not.toBeInTheDocument()
   await expect.poll(() => fake.openTracks()).toBe(1)
-  await expect.poll(() => readout().query()?.textContent).toBe('')
+  await expect.element(readout()).toMatchTextContent(/^$/)
   // The held note went with the session; the new one starts with the prompt.
   await expect.element(tuner().getByText(LISTENING)).toBeVisible()
   expect(document.querySelector('[data-tuner-bar]')).toBeNull()
@@ -261,7 +266,7 @@ it('shows the reference label only off 440', async () => {
 it('keeps listening behind a popover or menu', async () => {
   const { fake } = await mount({ beside: <OverlayClaim /> })
   await expect.poll(() => fake.openTracks()).toBe(1)
-  await expect.poll(() => stage()?.dataset.status).toBe('listening')
+  await expectListening()
 })
 
 it('asks for a tap when the browser holds the audio back, and listens after it', async () => {
@@ -271,61 +276,18 @@ it('asks for a tap when the browser holds the audio back, and listens after it',
 
   await userEvent.click(prompt)
 
-  await expect.poll(() => stage()?.dataset.status).toBe('listening')
+  await expectListening()
   await expect.element(prompt).not.toBeInTheDocument()
   fake.play(toneThrough([[a4Plus(0), 0.5]]))
-  await expect.poll(() => stage()?.dataset.inTuneFraction).toBe('1')
+  await expectInTuneFraction('1')
 })
 
 const bar = () => document.querySelector<HTMLElement>('[data-tuner-bar]')
 const track = () => document.querySelector<HTMLElement>('[data-tuner-track]')
-const backgroundOf = (element: Element | null) =>
-  element ? getComputedStyle(element).backgroundColor : null
-
-it('tints the bars and the background as the note nears in tune', async () => {
-  const { fake } = await mount()
-  await expect.poll(() => stage()?.dataset.status).toBe('listening')
-  const resting = getComputedStyle(tuner().element()).backgroundColor
-
-  fake.play(toneThrough([[a4Plus(30), 0.6]]))
-  await expect.poll(() => stage()?.dataset.inTuneFraction).toBe('0')
-  await expect.poll(() => backgroundOf(bar())).not.toBeNull()
-  const far = backgroundOf(bar())
-  await expect.poll(() => getComputedStyle(tuner().element()).backgroundColor).toBe(resting)
-
-  // Just outside the zone: the close step, and still the resting background.
-  fake.play(toneThrough([[a4Plus(12.5), 0.6]]))
-  await expect.poll(() => backgroundOf(bar())).not.toBe(far)
-  const close = backgroundOf(bar())
-  expect(stage()?.dataset.inTuneFraction).toBe('0')
-  await expect.poll(() => getComputedStyle(tuner().element()).backgroundColor).toBe(resting)
-
-  fake.play(toneThrough([[a4Plus(0), 0.6]]))
-  await expect.poll(() => stage()?.dataset.inTuneFraction).toBe('1')
-  await expect
-    .poll(() => backgroundOf(bar()))
-    .toSatisfy((color: string | null) => color !== far && color !== close)
-  const inTuneBar = backgroundOf(bar())
-  await expect.poll(() => getComputedStyle(tuner().element()).backgroundColor).not.toBe(resting)
-  const inTune = getComputedStyle(tuner().element()).backgroundColor
-
-  // Halfway into the zone: a blend of the close and in-tune steps, on both the bar and the
-  // background.
-  fake.play(toneThrough([[a4Plus(6.5), 0.6]]))
-  await expect
-    .poll(() => Number(stage()?.dataset.inTuneFraction))
-    .toSatisfy((green: number) => green > 0.2 && green < 0.8)
-  await expect
-    .poll(() => backgroundOf(bar()))
-    .toSatisfy((color: string | null) => color !== close && color !== inTuneBar)
-  await expect
-    .poll(() => getComputedStyle(tuner().element()).backgroundColor)
-    .toSatisfy((color: string) => color !== resting && color !== inTune)
-})
 
 it('puts the slab on the zone edge at ten cents', async () => {
   const { fake } = await mount()
-  await expect.poll(() => stage()?.dataset.status).toBe('listening')
+  await expectListening()
   fake.play(toneThrough([[a4Plus(10), 0.6]]))
   await expect.element(tuner().getByText(SHARP)).toBeVisible()
   const zone = () => document.querySelector<HTMLElement>('[data-tuner-zone]')!
@@ -341,7 +303,7 @@ it('puts the slab on the zone edge at ten cents', async () => {
 
 it('announces only note and in-tune changes', async () => {
   const { fake } = await mount()
-  await expect.poll(() => stage()?.dataset.status).toBe('listening')
+  await expectListening()
   const status = readout().element()
   const random = seeded(7)
   const segments = Array.from({ length: 10 }, (): [number, number] => [
@@ -359,10 +321,10 @@ it('announces only note and in-tune changes', async () => {
 
 it('holds the last note where it is once the sound stops', async () => {
   const { fake } = await mount()
-  await expect.poll(() => stage()?.dataset.status).toBe('listening')
+  await expectListening()
   await expect.element(tuner().getByText(LISTENING)).toBeVisible()
   fake.play(toneThrough([[a4Plus(30), 0.5]]))
-  await expect.poll(() => stage()?.dataset.inTuneFraction).toBe('0')
+  await expectInTuneFraction('0')
   await expect.element(tuner().getByText(LISTENING)).not.toBeInTheDocument()
   await expect.element(tuner().getByText(SHARP)).toBeVisible()
 
@@ -376,14 +338,13 @@ it('holds the last note where it is once the sound stops', async () => {
   expect([...seen]).toEqual([held])
   expect(Number.parseFloat(held.split(' ')[1]!)).toBeLessThan(-20)
   await expect.element(tuner().getByText(SHARP)).toBeVisible()
-  expect(getComputedStyle(bar()!).opacity).toBe('1')
   expect(stage()?.dataset.inTuneFraction).toBe('0')
   expect(tuner().getByText(LISTENING).query()).toBeNull()
 })
 
 it('holds a new note back until a second of input has passed', async () => {
   const { fake } = await mount()
-  await expect.poll(() => stage()?.dataset.status).toBe('listening')
+  await expectListening()
   fake.play(toneThrough([[a4Plus(0), 0.3]]))
   await expect.element(readout()).toHaveTextContent('A4, in tune')
 

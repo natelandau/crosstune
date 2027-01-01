@@ -92,6 +92,7 @@ import {
 import { destination } from '../../layout/destinations'
 import { SIDEBAR } from '../../app/Sidebar'
 import { TUNE } from '../tune/tunePageCopy'
+import { recordingPage } from '../../test/practice'
 import { renderApp } from '../../test/renderApp'
 import { fakeMapKit } from '../../test/fakeMapKit'
 import type { MapKit } from '../../platform/mapkit'
@@ -176,7 +177,7 @@ it('shows the tune total and a legend row per status with its count', async () =
   })
   await expect.element(page.getByRole('heading', { level: 1, name: STATS_TITLE })).toBeVisible()
   await expect.element(catalog().getByText(TODAY, { exact: true })).toBeVisible()
-  await expect.poll(() => catalog().query()?.textContent).toMatch(new RegExp(`4\\s*${TUNES_LABEL}`))
+  await expect.element(catalog()).toMatchTextContent(new RegExp(`4\\s*${TUNES_LABEL}`))
   for (const [status, n] of [
     ['known', 2],
     ['learning', 1],
@@ -198,14 +199,14 @@ it('shows a breakdown’s top 6, expands it in place with Show all, and collapse
     for (const [i, genre] of genres.entries()) await addTune(db, `t${i}`, `Tune ${i}`, { genre })
   })
   const block = page.getByRole('region', { name: FACET_LABELS.genre })
-  const rows = () => block.getByRole('button', { name: /^Genre / }).elements().length
-  await expect.poll(rows).toBe(6)
+  const rows = block.getByRole('button', { name: /^Genre / })
+  await expect.element(rows).toHaveLength(6)
   await block.getByRole('button', { name: SHOW_ALL, exact: true }).click()
-  await expect.poll(rows).toBe(8)
+  await expect.element(rows).toHaveLength(8)
   const showLess = block.getByRole('button', { name: SHOW_LESS, exact: true })
   await expect.element(showLess).toHaveFocus()
   await showLess.click()
-  await expect.poll(rows).toBe(6)
+  await expect.element(rows).toHaveLength(6)
 })
 
 it('keeps a tuning breakdown expanded when a second banjo renames it', async () => {
@@ -318,6 +319,7 @@ it('opens the longest recording with the stats as its source', async () => {
   await page
     .getByRole('button', { name: new RegExp(`^${HIGHLIGHT_LABELS.longest_recording} `) })
     .click()
+  await expect.element(recordingPage()).toBeVisible()
   await expect.poll(at(router)).toBe(`${statsTunePath('t1')}/recordings/r1`)
   await expect
     .poll(() =>
@@ -1093,9 +1095,7 @@ it('shows no tile or headline for a tool the musician never used', async () => {
     await expect.element(playTile(label)).not.toBeInTheDocument()
   }
   // With only Keys used, the headline names the key count, as the Keys tile's value does.
-  await expect
-    .poll(() => howYouPlay().getByText(countKeys(1), { exact: true }).elements().length)
-    .toBe(2)
+  await expect.element(howYouPlay().getByText(countKeys(1), { exact: true })).toHaveLength(2)
 })
 
 it('shows a How you play tile with no list to open as plain text', async () => {
@@ -1117,5 +1117,5 @@ it('shows a How you play tile with no list to open as plain text', async () => {
   await expect.element(howYouPlay().getByRole('button')).not.toBeInTheDocument()
   await label.click()
   // Only the tiles' own list: no ranked list opened under them.
-  await expect.poll(() => howYouPlay().getByRole('list').elements().length).toBe(1)
+  await expect.element(howYouPlay().getByRole('list')).toHaveLength(1)
 })

@@ -81,7 +81,9 @@ it('shows the title and the account button on each phone root, with no pane titl
     await router.navigate(root)
     const main = page.getByRole('main', { name: label, exact: true })
     await expect.element(main.getByRole('heading', { level: 1, name: label })).toBeVisible()
-    await expect.poll(() => rootBar()?.querySelector('h1')?.textContent).toBe(label)
+    await expect
+      .element(rootBarLocator().getByCss('h1'))
+      .toMatchTextContent(new RegExp(`^${label}$`))
     await expect.element(account()).toBeVisible()
     expect(main.element().querySelector('[data-pane-bar]')).toBeNull()
     expect(main.element().querySelector('[data-column-title]')).toBeNull()
@@ -199,7 +201,7 @@ it('keeps the title and every control inside a 280px phone at the large size', a
   await db.recordings.put(recordingRow('r1', { label: 'Jam recording' }))
   await renderApp({ path: '/recordings', db, frame: NARROW_PHONE, density: 'touch' })
   const title = () => rootBar()!.querySelector<HTMLElement>('h1')!
-  await expect.poll(rootBar).not.toBeNull()
+  await expect.element(rootBarLocator()).toBeInTheDocument()
   await expect.element(account()).toBeVisible()
   expect(title().getBoundingClientRect().right).toBeLessThanOrEqual(window.innerWidth)
   const box = account().element().getBoundingClientRect()

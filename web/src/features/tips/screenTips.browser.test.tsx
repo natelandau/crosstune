@@ -6,6 +6,7 @@ import { STATUS_LABELS } from '../../constants'
 import type { CrosstuneDb } from '../../db/schema'
 import type { LocalList, LocalListItem } from '../../db/types'
 import type { Density } from '../../platform/density'
+import { arrowTo } from '../../test/arrowTo'
 import { openTestDb } from '../../test/db'
 import { seedLoop } from '../../test/recordings'
 import { holdMotionClock } from '../../test/motionClock'
@@ -177,12 +178,7 @@ it.each<[string, (target: string) => boolean]>([
     const title = LIST_TUNES[0]!
     ;(listRow(title).element() as HTMLElement).focus()
     const move = page.getByRole('button', { name: moveRowLabel(title) })
-    for (let step = 0; step < 4 && document.activeElement !== move.element(); step++) {
-      const before = document.activeElement
-      await userEvent.keyboard('{ArrowRight}')
-      await expect.poll(() => document.activeElement).not.toBe(before)
-    }
-    await expect.element(move).toHaveFocus()
+    await arrowTo(move)
     const dropTarget = () => document.activeElement?.getAttribute('aria-label') ?? ''
     await userEvent.keyboard('{Enter}')
     await expect.poll(dropTarget).toMatch(/^Insert /)

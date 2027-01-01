@@ -9,7 +9,7 @@ import { AttentionRing } from './AttentionRing'
 
 const PULSE_MS = FIRST_RUN_MOTION.ringPulse * 1000
 const control = () => page.getByRole('button', { name: 'Record' })
-const ring = () => document.querySelector('[data-testid="attention-ring"]')
+const ring = page.getByTestId('attention-ring')
 
 it.each([2, 3])('plays %i pulses, then stops', async (repeats) => {
   holdMotionClock()
@@ -19,11 +19,11 @@ it.each([2, 3])('plays %i pulses, then stops', async (repeats) => {
     </AttentionRing>,
   )
   await expect.element(control()).toBeVisible()
-  await expect.poll(ring).not.toBeNull()
+  await expect.element(ring).toBeInTheDocument()
   await act(async () => motionFrames((repeats - 0.5) * PULSE_MS))
-  await expect.poll(ring).not.toBeNull()
+  await expect.element(ring).toBeInTheDocument()
   await act(async () => motionFrames(PULSE_MS))
-  await expect.poll(ring).toBeNull()
+  await expect.element(ring).not.toBeInTheDocument()
 })
 
 it('plays no pulse under reduced motion', async () => {
@@ -38,5 +38,5 @@ it('plays no pulse under reduced motion', async () => {
   await expect.element(control()).toBeVisible()
   await act(async () => motionFrames(PULSE_MS))
   // The clock is held, so nothing can draw the ring after this point.
-  expect(ring()).toBeNull()
+  expect(ring.query()).toBeNull()
 })

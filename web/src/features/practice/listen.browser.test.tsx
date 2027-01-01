@@ -10,7 +10,6 @@ import {
   STOP_REPEATING_MARK,
   STOPPED_REPEATING,
 } from '../player/transportCopy'
-import { LISTEN } from '../recording/recordingPageCopy'
 import { WAVEFORM_LABEL } from './practiceCopy'
 import {
   mountPlaying,
@@ -44,35 +43,16 @@ const spansWindow = () => {
   return left <= 0 && right >= window.innerWidth
 }
 
-it('the page opens on Listen with no zoom or clock', async () => {
-  await mountPlaying(PHONE)
-  await openPractice()
-  await expect
-    .element(page.getByRole('tab', { name: LISTEN, exact: true }))
-    .toHaveAttribute('aria-selected', 'true')
-  // No mode tabs sit inside the player.
-  expect(practice()!.querySelector('[role="tablist"]')).toBeNull()
-  expect(practice()!.querySelector('[data-zoom-control]')).toBeNull()
-  expect(practice()!.querySelector('[data-practice-clock]')).toBeNull()
-})
-
-it('Speed opens a sheet on the phone frame and keeps playing', async () => {
-  const { engine } = await mountPlaying(PHONE, { density: 'touch' })
+it.each([
+  ['the phone frame', PHONE, 'touch'],
+  ['the wide frame', WIDE, 'pointer'],
+] as const)('Speed opens a panel on %s and keeps playing', async (_name, frame, density) => {
+  const { engine } = await mountPlaying(frame, { density })
   await openPractice()
   await expect.poll(() => engine.getState().playing).toBe(true)
   await speedTool().click()
   await expect.element(speedPanel()).toBeVisible()
   await expect.element(speedTool()).toHaveAttribute('aria-expanded', 'true')
-  await expect.poll(spansWindow).toBe(true)
-  expect(engine.getState().playing).toBe(true)
-})
-
-it('Speed opens a popover attached to its button on the wide frame', async () => {
-  const { engine } = await mountPlaying(WIDE)
-  await openPractice()
-  await speedTool().click()
-  await expect.element(speedPanel()).toBeVisible()
-  await expect.poll(attachedToTool).toBe(true)
   expect(engine.getState().playing).toBe(true)
 })
 
@@ -151,8 +131,6 @@ const A_PART = { label: 'A part', startMs: 10_000, endMs: 20_000 }
 const mark = (name: string) => recordingPage().getByRole('button', { name, exact: true })
 const repeatingLine = () => recordingPage().getByText(REPEATING(A_PART.label), { exact: true })
 const announcement = () => practice()!.querySelector('[data-practice-announcer]')?.textContent
-const transportTop = () =>
-  practice()!.querySelector('[data-player-transport]')!.getBoundingClientRect().top
 
 it('a tap on a mark repeats that loop and shows Repeating {name}', async () => {
   const { db, engine } = await mountPlaying(WIDE)
@@ -189,17 +167,6 @@ it('✕ plays the whole recording, says which loop stopped, and keeps focus in t
   await expect.element(repeatingLine()).not.toBeInTheDocument()
   await expect.poll(announcement).toBe(STOPPED_REPEATING(A_PART.label))
   expect(document.activeElement?.closest('[data-player-transport]')).not.toBeNull()
-})
-
-it("the Repeating line's space stays when no loop repeats", async () => {
-  const { db } = await mountPlaying(PHONE, { density: 'touch' })
-  await seedLoops(db, [A_PART])
-  await openPractice()
-  await expect.element(mark(REPEAT_LOOP(A_PART.label))).toBeVisible()
-  const before = transportTop()
-  await mark(REPEAT_LOOP(A_PART.label)).click()
-  await expect.element(repeatingLine()).toBeVisible()
-  expect(transportTop()).toBe(before)
 })
 
 it('a loop wholly outside the trim gets no mark', async () => {

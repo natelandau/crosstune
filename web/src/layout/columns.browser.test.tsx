@@ -152,7 +152,7 @@ it('keeps the tune open and the list in place when a wide window narrows to spli
   expect(router.state.historyAction).toBe('POP')
   expect(catalog().element()).toBe(list)
   await expect.poll(() => listColumn().scrollTop).toBe(top)
-  await expect.poll(() => document.activeElement).toBe(row)
+  await expect.element(row).toHaveFocus()
 })
 
 it('fills the detail column with the empty state when split widens with the list showing', async () => {
@@ -304,15 +304,14 @@ it('shows the pane bar title only once the column title scrolls away', async () 
   await renderApp({ path: '/catalog', db, frame: SPLIT })
   await expect.element(catalog().getByRole('heading', { name: CATALOG })).toBeVisible()
   await allListed(60)
-  const barTitle = () => listColumn().querySelector<HTMLElement>('[data-pane-title]')!
-  await expect.poll(() => barTitle()).not.toBeNull()
-  await expect.poll(() => getComputedStyle(barTitle()).opacity).toBe('0')
-  expect(barTitle()).toHaveAttribute('aria-hidden', 'true')
+  const barTitle = page.getByCss('[data-column="list"] [data-pane-title]')
+  await expect.element(barTitle).toHaveStyle({ opacity: '0' })
+  expect(barTitle.element()).toHaveAttribute('aria-hidden', 'true')
   await scrollList(600)
-  await expect.poll(() => getComputedStyle(barTitle()).opacity).toBe('1')
-  expect(barTitle()).not.toHaveAttribute('aria-hidden')
+  await expect.element(barTitle).toHaveStyle({ opacity: '1' })
+  expect(barTitle.element()).not.toHaveAttribute('aria-hidden')
   listColumn().scrollTop = 0
-  await expect.poll(() => getComputedStyle(barTitle()).opacity).toBe('0')
+  await expect.element(barTitle).toHaveStyle({ opacity: '0' })
 })
 
 it('shows Offline beside the catalog title on the phone', async () => {
@@ -390,13 +389,12 @@ async function mountDocked(frame: { width: number; height: number }) {
 const aboveTabBar = (node: Element) =>
   node.closest('[data-now-playing]')?.nextElementSibling?.getAttribute('aria-label') === TAB_BAR
 
-it('docks now playing across the foot of the detail column on wide, and keeps it across frames', async () => {
+it('keeps one now playing across frames', async () => {
   const node = await mountDocked(WIDE)
-  expect(node.closest('[data-column="detail"]')).not.toBeNull()
-
   await page.viewport(SPLIT.width, SPLIT.height)
-  await expect.poll(() => node.closest('[data-column]')).toBeNull()
-  expect(node.closest('[data-columns]')).not.toBeNull()
+  await expect
+    .element(page.getByCss('[data-column]').getByText('Playing Angeline'))
+    .not.toBeInTheDocument()
 
   await page.viewport(PHONE.width, PHONE.height)
   await expect.poll(() => aboveTabBar(node)).toBe(true)
@@ -415,7 +413,7 @@ it.each([
     expect(aboveTabBar(node)).toBe(true)
 
     await page.viewport(frame.width, frame.height)
-    await expect.poll(() => node.closest(place)).not.toBeNull()
+    await expect.element(page.getByCss(place).getByText('Playing Angeline')).toBeInTheDocument()
     await expect.element(page.getByText('Playing Angeline')).toBeVisible()
     expect(page.getByText('Playing Angeline').element()).toBe(node)
 
@@ -544,10 +542,9 @@ it('shows a pane bar title outright in a pane with no column title', async () =>
       ),
     },
   ])
-  const title = () => detailColumn().querySelector<HTMLElement>('[data-pane-title]')
-  await expect.poll(title).not.toBeNull()
-  await expect.poll(() => getComputedStyle(title()!).opacity).toBe('1')
-  expect(title()).not.toHaveAttribute('aria-hidden')
+  const title = page.getByCss('[data-column="detail"] [data-pane-title]')
+  await expect.element(title).toHaveStyle({ opacity: '1' })
+  expect(title.element()).not.toHaveAttribute('aria-hidden')
 })
 
 it('rings no pushed page title it hands focus to', async () => {

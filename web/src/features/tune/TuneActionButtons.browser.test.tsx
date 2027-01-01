@@ -146,7 +146,7 @@ const shown = () => {
 }
 /** Resolves once the placeholder has gone and the row, or nothing, is in its place. */
 const settled = () =>
-  expect.poll(() => document.querySelector('[data-actions] > [aria-hidden]')).toBeNull()
+  expect.element(page.getByCss('[data-actions] > [aria-hidden]')).not.toBeInTheDocument()
 const noneDisabled = () =>
   expect(document.querySelectorAll('[data-actions] button:disabled')).toHaveLength(0)
 

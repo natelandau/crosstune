@@ -196,9 +196,9 @@ const mayRead = async (db: CrosstuneDb, kind: AIReadKind) =>
 
 /** Gives photos to the picker of the photos page. */
 async function choose(...files: File[]) {
-  const picker = () => document.querySelector<HTMLInputElement>('input[type="file"][multiple]')
-  await expect.poll(picker).not.toBeNull()
-  await userEvent.upload(picker()!, files)
+  const picker = page.getByCss('input[type="file"][multiple]')
+  await expect.element(picker).toBeInTheDocument()
+  await userEvent.upload(picker, files)
 }
 
 /** Drops the files together, as a drag from the desktop does. */

@@ -7,19 +7,15 @@ import {
   openPractice,
   PHONE,
   practice,
+  practiceArea,
   recordingPage,
+  scrubber,
   WIDE,
 } from '../../test/practice'
 import { SIDEBAR } from '../../app/Sidebar'
 
 import { DONE } from '../../ui/confirmCopy'
-import {
-  DELETE_LOOP,
-  LOOP_NAME_SUGGESTIONS,
-  NEW_LOOP,
-  NEXT_LOOP,
-  WAVEFORM_LABEL,
-} from './practiceCopy'
+import { DELETE_LOOP, LOOP_NAME_SUGGESTIONS, NEW_LOOP, NEXT_LOOP } from './practiceCopy'
 import { TAB_BAR } from '../../layout/tabs'
 import { ISOLATE_LABEL, PITCH_LABEL, SPEED_LABEL } from '../../ui/player/playerToolCopy'
 
@@ -46,8 +42,9 @@ it.each([
     await openPractice()
     await openLoopEditing()
     await dialog().getByRole('button', { name: NEW_LOOP, exact: true }).click()
-    await expect.poll(() => practice()?.querySelector('button[data-name-tab]')).not.toBeNull()
-    practice()!.querySelector<HTMLElement>('button[data-name-tab]')!.click()
+    const nameTab = practiceArea().getByCss('button[data-name-tab]').first()
+    await expect.element(nameTab).toBeInTheDocument()
+    ;(nameTab.element() as HTMLElement).click()
     const chips = dialog().getByRole('group', { name: LOOP_NAME_SUGGESTIONS })
     await expect.element(chips.getByRole('button', { name: 'A part' })).toBeVisible()
 
@@ -114,13 +111,12 @@ it('holds the screen awake while practice shows', async () => {
   await openPractice()
   await expect.poll(() => request.mock.calls.length).toBe(1)
   await router.navigate(-1)
-  await expect.poll(practice).toBeNull()
+  await expect.element(practiceArea()).not.toBeInTheDocument()
   await expect.poll(() => release.mock.calls.length).toBe(1)
   expect(request).toHaveBeenCalledTimes(1)
 })
 
-const shellNav = (name: string) => document.querySelector(`nav[aria-label="${name}"]`)
-const scrubber = () => practice()?.querySelector(`[role="slider"][aria-label="${WAVEFORM_LABEL}"]`)
+const shellNav = (name: string) => page.getByCss(`nav[aria-label="${name}"]`)
 
 it('keeps playing in place across a frame change, with practice showing', async () => {
   const { engine } = await mountPlaying(WIDE)
@@ -130,15 +126,15 @@ it('keeps playing in place across a frame change, with practice showing', async 
   await expect.poll(() => engine.getState().positionMs).toBe(20_000)
 
   await page.viewport(PHONE.width, PHONE.height)
-  await expect.poll(() => shellNav(TAB_BAR)).not.toBeNull()
+  await expect.element(shellNav(TAB_BAR)).toBeInTheDocument()
   // The page folds to its tabs, where Listen, the tab it opened on, shows.
-  await expect.poll(scrubber).not.toBeNull()
+  await expect.element(scrubber()).toBeInTheDocument()
   expect(engine.getState().playing).toBe(true)
   expect(engine.getState().positionMs).toBe(20_000)
 
   await page.viewport(WIDE.width, WIDE.height)
-  await expect.poll(() => shellNav(SIDEBAR)).not.toBeNull()
-  await expect.poll(scrubber).not.toBeNull()
+  await expect.element(shellNav(SIDEBAR)).toBeInTheDocument()
+  await expect.element(scrubber()).toBeInTheDocument()
   expect(engine.getState().playing).toBe(true)
   expect(engine.getState().positionMs).toBe(20_000)
 })

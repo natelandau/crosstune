@@ -15,7 +15,7 @@ import {
   userTuneRow,
 } from '../../test/rows'
 import { renderApp } from '../../test/renderApp'
-import { PHONE, WIDE } from '../../test/practice'
+import { PHONE, recordingPage, WIDE } from '../../test/practice'
 import { DELETE } from '../../ui/confirmCopy'
 import { MORE_ACTIONS } from '../../ui/menuCopy'
 import { AnalyticsProvider } from '../../usage/AnalyticsProvider'
@@ -114,6 +114,9 @@ type Mounted = Awaited<ReturnType<typeof mount>>
 const row = (title: string) => page.getByRole('row', { name: new RegExp(`^${title}`) })
 // On the title, since in a narrow column the row's hover actions reach its middle.
 const tapRow = (title: string) => row(title).getByText(title, { exact: true }).click()
+// The page's code loads on first visit, and the address changes only once it has loaded, so a
+// test waits for the page before it reads the address.
+const pageShown = () => expect.element(recordingPage()).toBeVisible()
 const opened = (analytics: ReturnType<typeof recordingAnalytics>) =>
   analytics.sends().filter((send) => send.name === 'recording_page_opened')
 
@@ -125,6 +128,7 @@ it.each([
   const player = fakePlayer()
   const { router, analytics } = await mount(path, { player })
   await tapRow(HELD)
+  await pageShown()
   await expect.poll(() => router.state.location.pathname).toBe(to)
   await expect
     .poll(() => opened(analytics).map((send) => send.props))
@@ -153,6 +157,7 @@ it('Enter on a focused row opens the recording page', async () => {
   ;(row(HELD).element() as HTMLElement).focus()
   await expect.element(row(HELD)).toHaveFocus()
   await userEvent.keyboard('{Enter}')
+  await pageShown()
   await expect.poll(() => router.state.location.pathname).toBe(`${TUNE_PATH}/recordings/rA`)
   expect(player.play).not.toHaveBeenCalled()
 })

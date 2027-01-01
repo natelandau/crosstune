@@ -613,7 +613,7 @@ it.each([
 
   await router.navigate(`/catalog/${ids['Cluck Old Hen']}`)
   await expect.element(page.getByRole('heading', { name: 'Cluck Old Hen' })).toBeVisible()
-  await expect.poll(() => done.elements().length).toBe(left)
+  await expect.element(done).toHaveLength(left)
   if (left > 0) return
   await router.navigate(-1)
   await expect.poll(() => router.state.location.pathname).toBe('/catalog')
@@ -1234,7 +1234,7 @@ describe('dragging along the marks', () => {
       )
       await expect.element(rowOf('t1')).toBeVisible()
       act(() => selection.enter())
-      await expect.poll(() => mark('t1').query()).not.toBeNull()
+      await expect.element(rowOf('t1').getByCss('[data-selection-mark]')).toBeInTheDocument()
       return {
         runUntil,
         exit: () => act(() => selection.exit()),
