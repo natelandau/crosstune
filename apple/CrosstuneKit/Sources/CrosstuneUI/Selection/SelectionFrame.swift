@@ -232,8 +232,9 @@ struct SelectedRows<Row: Identifiable>: Identifiable where Row.ID == String {
 
 #if os(iOS)
     /// The selection's actions on iOS, spread evenly across a bar on `surface` with a rule on
-    /// top, in the place the tab bar leaves. At the accessibility text sizes the actions wrap
-    /// instead, as words without glyphs, once their words no longer fit side by side.
+    /// top, in the place the tab bar leaves. An action whose words need more than its even share
+    /// takes the room from the others. Once the words no longer fit side by side, the actions wrap
+    /// instead, as words without glyphs.
     struct SelectionActionBar<Actions: View>: View {
         @ViewBuilder let actions: Actions
 
@@ -250,20 +251,13 @@ struct SelectedRows<Row: Identifiable>: Identifiable where Row.ID == String {
         private var sideEdges: Edge.Set { isSideways ? .horizontal : [] }
 
         var body: some View {
-            Group {
+            ViewThatFits(in: .horizontal) {
                 if dynamicTypeSize.isAccessibilitySize {
-                    ViewThatFits(in: .horizontal) {
-                        EqualColumns(spacing: 0) { actions }
-                        wrappedWords
-                    }
+                    EqualColumns(spacing: 0) { actions }
                 } else {
-                    // Top-aligned, so an action showing its glyph alone keeps its glyph in line.
-                    HStack(alignment: .top, spacing: 0) {
-                        ForEach(subviews: actions) { action in
-                            action.frame(maxWidth: .infinity)
-                        }
-                    }
+                    HStack(spacing: 0) { actions }
                 }
+                wrappedWords
             }
             .buttonStyle(.selectionAction)
             .padding(.vertical, spacing.stackGap)
@@ -315,17 +309,12 @@ struct SelectedRows<Row: Identifiable>: Identifiable where Row.ID == String {
                     .multilineTextAlignment(.center)
                     .frame(minWidth: minimumTapTarget, minHeight: minimumTapTarget)
             } else {
-                // The glyph alone where the words do not fit, as in a narrow split-view column. At
-                // the accessibility text sizes the bar wraps its actions before that.
-                ViewThatFits(in: .horizontal) {
-                    VStack(spacing: spacing.rowLineGap) {
-                        glyph
-                        Text(title)
-                            .font(.platform(.caption))
-                            .lineLimit(1)
-                            .fixedSize()
-                    }
+                VStack(spacing: spacing.rowLineGap) {
                     glyph
+                    Text(title)
+                        .font(.platform(.caption))
+                        .lineLimit(1)
+                        .fixedSize()
                 }
                 // The tap area is the label's, so the label fills its share of the bar.
                 .frame(maxWidth: .infinity, minHeight: minimumTapTarget)
