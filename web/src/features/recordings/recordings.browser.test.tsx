@@ -453,6 +453,7 @@ it.each<[string, string, (line: DOMRect) => { x: number; y: number }]>([
   ['the recording', 'far past its end', (line) => ({ x: line.right + 60, y: line.top + 22 })],
 ])('opens %s from a tap %s', async (opened, _, at) => {
   await db.tunes.put(tuneRow('line', "Soldier's Joy"))
+  await db.user_tunes.put(userTuneRow('u-line', 'line'))
   await db.recordings.put(recordingRow('r2', { label: 'Joy recording', tune_id: 'line' }))
   const { router } = await show(PHONE, 'touch')
   const line = row('Joy recording').getByRole('button', { name: openTuneName("Soldier's Joy") })
