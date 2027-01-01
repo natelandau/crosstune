@@ -143,7 +143,7 @@ struct SettingsRoot: View {
         Section {
             SettingsPageLink(SettingsPage.account) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(AccountSections.identity(session))
+                    IdentityText(identity: AccountSections.identity(session))
                     TimelineView(.everyMinute) { context in
                         let attention = SyncBadge.attention(
                             status: engine?.status, isOffline: session.isOffline, needsSignIn: session.needsSignIn,

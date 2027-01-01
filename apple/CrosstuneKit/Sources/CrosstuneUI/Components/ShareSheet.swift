@@ -33,6 +33,10 @@ import SwiftUI
         final class Controller: UIViewController {
             var onDismiss: @MainActor (Bool) -> Void
             private var shown: [URL] = []
+            private weak var activity: UIActivityViewController?
+            /// The point an iPad's popover opens at. Constraints keep it in the middle of the view it
+            /// is in, so the popover stays there when the window is resized.
+            private let anchor = UIView()
 
             init(onDismiss: @escaping @MainActor (Bool) -> Void) {
                 self.onDismiss = onDismiss
@@ -48,17 +52,20 @@ import SwiftUI
                 guard !urls.isEmpty, urls != shown else { return }
                 shown = urls
                 let activity = UIActivityViewController(activityItems: urls, applicationActivities: nil)
+                self.activity = activity
                 // iPad shows the share sheet as a popover, which needs an anchor.
-                if let popover = activity.popoverPresentationController {
-                    popover.sourceView = view
-                    popover.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 0, height: 0)
-                    popover.permittedArrowDirections = []
-                }
+                centerAnchor(in: view)
+                let popover = activity.popoverPresentationController
+                popover?.sourceView = anchor
+                popover?.sourceRect = .zero
+                popover?.permittedArrowDirections = []
                 // Held strongly so the shared files are still cleaned up if this controller goes first.
                 let onDismiss = onDismiss
+                let anchor = anchor
                 activity.completionWithItemsHandler = { [weak self, weak activity] type, completed, _, _ in
                     let finish = {
                         self?.shown = []
+                        anchor.removeFromSuperview()
                         onDismiss(completed)
                     }
                     if completed || type == nil || Self.isGone(activity) { return finish() }
@@ -70,6 +77,23 @@ import SwiftUI
                     }
                 }
                 presentAfterAnyDismissal(activity)
+            }
+
+            // A resize between a narrow and a wide window replaces a screen and its views, while the
+            // share sheet stays open over the new ones.
+            override func viewDidDisappear(_ animated: Bool) {
+                super.viewDidDisappear(animated)
+                guard anchor.superview === view, let window = activity?.viewIfLoaded?.window else { return }
+                centerAnchor(in: window)
+            }
+
+            private func centerAnchor(in container: UIView) {
+                anchor.translatesAutoresizingMaskIntoConstraints = false
+                container.addSubview(anchor)
+                NSLayoutConstraint.activate([
+                    anchor.centerXAnchor.constraint(equalTo: container.centerXAnchor),
+                    anchor.centerYAnchor.constraint(equalTo: container.centerYAnchor),
+                ])
             }
 
             /// Presents `activity` once a presentation on its way out, such as the menu that chose

@@ -60,14 +60,26 @@ struct RootTitleListRows<Content: View>: View {
 }
 
 #if os(iOS)
+    /// Where a root screen's title shows.
+    enum RootTitlePlacement {
+        /// Large under the toolbar buttons of a tab, and small in the bar once scrolled.
+        case tab
+        /// On the line of the toolbar buttons of an iPad's column.
+        case column
+        /// On its own line under the toolbar buttons of an iPad's column.
+        case columnOwnLine
+    }
+
     extension View {
         /// Shows `title` large under the toolbar buttons, and small at the leading edge of the bar
         /// once `collapse` reports the large title gone, instead of the system's centered title.
         /// Inline while selecting, so the selection count never shows as a large title.
-        /// `isInColumn` true gives the title of an iPad's column instead, for a screen that changes
-        /// between the two and must stay the same view.
-        func rootTitle(_ title: String, collapse: RootTitleCollapse, isInColumn: Bool = false) -> some View {
-            modifier(RootTitleModifier(title: title, collapse: collapse, isInColumn: isInColumn))
+        /// A column `placement` gives the title of an iPad's column instead, for a screen that
+        /// changes between the two and must stay the same view.
+        func rootTitle(
+            _ title: String, collapse: RootTitleCollapse, placement: RootTitlePlacement = .tab
+        ) -> some View {
+            modifier(RootTitleModifier(title: title, collapse: collapse, placement: placement))
         }
 
         /// Marks this list as the scroll view under a phone tab's title: it reports to the tab
@@ -82,7 +94,26 @@ struct RootTitleListRows<Content: View>: View {
     private struct RootTitleModifier: ViewModifier {
         let title: String
         let collapse: RootTitleCollapse
-        let isInColumn: Bool
+        let placement: RootTitlePlacement
+
+        private var isInColumn: Bool { placement != .tab }
+
+        private var displayMode: ToolbarTitleDisplayMode {
+            switch placement {
+            case .tab: collapse.holds.isEmpty ? .large : .inline
+            case .column: .inlineLarge
+            case .columnOwnLine: .large
+            }
+        }
+
+        /// Whether the bar has no large title to open.
+        private var isHeldSmall: Bool {
+            switch placement {
+            case .tab: !collapse.holds.isEmpty
+            case .column: true
+            case .columnOwnLine: false
+            }
+        }
 
         func body(content: Content) -> some View {
             // One view structure for every mode: a branch here would rebuild the screen, and
@@ -90,9 +121,9 @@ struct RootTitleListRows<Content: View>: View {
             let isSelecting = collapse.holds.contains(.selection)
             let hidesBar = !isInColumn && collapse.isDrawnByScreen && !isSelecting
             content
-                .toolbarTitleDisplayMode(isInColumn ? .inlineLarge : collapse.holds.isEmpty ? .large : .inline)
+                .toolbarTitleDisplayMode(displayMode)
                 .toolbarVisibility(hidesBar ? .hidden : .automatic, for: .navigationBar)
-                .background { LargeTitleOpener(collapse: collapse, isHeld: isInColumn || !collapse.holds.isEmpty) }
+                .background { LargeTitleOpener(collapse: collapse, isHeld: isHeldSmall) }
                 .toolbar {
                     if !isInColumn, !isSelecting {
                         // In place of the system's centered collapsed title, so the large title
@@ -121,7 +152,7 @@ struct RootTitleListRows<Content: View>: View {
             guard wasHeld, !isHeld else { return }
             // A turn later, once the bar has the large display mode again.
             Task {
-                guard !collapse.isSmall else { return }
+                guard !controller.isHeld, !collapse.isCollapsed else { return }
                 controller.navigationController?.navigationBar.sizeToFit()
             }
         }
