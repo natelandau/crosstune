@@ -58,7 +58,8 @@ jobs:
     # The image with the Xcode the app is built and shipped with. The `macos-*` images
     # default to an older Xcode.
     runs-on: xcode-27
-    timeout-minutes: 40
+    # Longer than the limits of the build and test steps together, so a stuck step stops first.
+    timeout-minutes: 50
     defaults:
       run:
         working-directory: apple
@@ -119,7 +120,8 @@ jobs:
       # The shared-case suites ran in the step above, so this step skips them.
       - name: just test
         id: tests
-        timeout-minutes: 10
+        # Above the slowest passing run, so this stops only a run that is stuck.
+        timeout-minutes: 15
         run: |
           set -o pipefail
           # xcodebuild ignores a -skip-testing for a whole bundle when a suite in that bundle is
@@ -159,14 +161,15 @@ jobs:
           key: ${{ steps.xcode-key.outputs.key }}
 
   build:
-    if: ${{ !inputs.skip_build && (github.ref_type == 'tag' || !startsWith(github.event.head_commit.message, 'bump(release):')) }}
-    name: Apple build (${{ matrix.platform }})
+    if: github.ref_type == 'tag' || !startsWith(github.event.head_commit.message, 'bump(release):')
+    # With `skip_build`, only the macOS job runs, and only its contract check.
+    name: ${{ inputs.skip_build && 'Apple contract' || format('Apple build ({0})', matrix.platform) }}
     runs-on: xcode-27
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        platform: [ios, macos]
+        platform: ${{ fromJSON(inputs.skip_build && '["macos"]' || '["ios", "macos"]') }}
     defaults:
       run:
         working-directory: apple
@@ -181,6 +184,7 @@ jobs:
         run: printf 'version=%s\n' "$(swift --version 2>&1 | shasum | cut -c1-12)" >> "$GITHUB_OUTPUT"
       # Keyed on the tracked sources rather than a hash of the tree, which the build writes into.
       - name: name the Xcode cache
+        if: ${{ !inputs.skip_build }}
         id: xcode-key
         run: |
           sources="$(git ls-files -s . | shasum | cut -c1-12)"
@@ -191,6 +195,7 @@ jobs:
       # Every run starts from the newest cache `main` saved for its platform, and `main` saves
       # what it ends with. The build's size limit prunes what recent builds left unused.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        if: ${{ !inputs.skip_build }}
         id: xcode-restore
         with:
           path: apple/.build/DerivedData/CompilationCache.noindex
@@ -199,44 +204,33 @@ jobs:
       # The Swift packages and their binary artifacts, keyed on the pins. A miss fetches them,
       # which takes minutes.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        if: ${{ !inputs.skip_build }}
         with:
           path: ~/Library/Caches/crosstune/source-packages
           key: apple-packages-${{ hashFiles('apple/CrosstuneKit/Package.resolved') }}
       - run: just build "$PLATFORM"
+        if: ${{ !inputs.skip_build }}
         env:
           PLATFORM: ${{ matrix.platform }}
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
-        if: ${{ github.ref == 'refs/heads/main' && steps.xcode-restore.outputs.cache-hit != 'true' }}
+        if: ${{ !inputs.skip_build && github.ref == 'refs/heads/main' && steps.xcode-restore.outputs.cache-hit != 'true' }}
         with:
           path: apple/.build/DerivedData/CompilationCache.noindex
           key: ${{ steps.xcode-key.outputs.key }}
-
-  contract:
-    if: github.ref_type == 'tag' || !startsWith(github.event.head_commit.message, 'bump(release):')
-    name: Apple contract
-    runs-on: xcode-27
-    timeout-minutes: 30
-    defaults:
-      run:
-        working-directory: apple
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3  # v4.0.0
-      - run: xcodebuild -version
-      - name: read the Swift compiler version
-        id: swift
-        run: printf 'version=%s\n' "$(swift --version 2>&1 | shasum | cut -c1-12)" >> "$GITHUB_OUTPUT"
+      # The contract check is a step here, not a job, because few macOS runners are free at once.
+      # It runs after a failed build too, so one failure does not hide the other.
       # The contract tools compile the OpenAPI generator, which changes only with the lockfile.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        if: ${{ !cancelled() && matrix.platform == 'macos' }}
         id: tools-restore
         with:
           path: apple/Tools/.build
           key: apple-tools-${{ steps.swift.outputs.version }}-${{ hashFiles('apple/Tools/Package.resolved') }}
           restore-keys: apple-tools-${{ steps.swift.outputs.version }}-
       - run: just contract
+        if: ${{ !cancelled() && matrix.platform == 'macos' }}
       - name: fail if the committed Swift client or vocabulary is stale
+        if: ${{ !cancelled() && matrix.platform == 'macos' }}
         working-directory: .
         run: |
           git add --intent-to-add \
@@ -246,7 +240,7 @@ jobs:
             apple/CrosstuneKit/Sources/CrosstuneAPI/Generated \
             apple/CrosstuneKit/Sources/CrosstuneVocabulary/Vocabulary.swift
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
-        if: ${{ github.ref == 'refs/heads/main' && steps.tools-restore.outputs.cache-hit != 'true' }}
+        if: ${{ matrix.platform == 'macos' && github.ref == 'refs/heads/main' && steps.tools-restore.outputs.cache-hit != 'true' }}
         with:
           path: apple/Tools/.build
           key: ${{ steps.tools-restore.outputs.cache-primary-key }}

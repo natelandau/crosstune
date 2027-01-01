@@ -160,7 +160,7 @@ jobs:
     if: needs.guard.outputs.build_apple == 'true'
     runs-on: xcode-27
     environment: app-store
-    timeout-minutes: 40
+    timeout-minutes: 60
     strategy:
       matrix:
         platform: [ios, macos]
