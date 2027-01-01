@@ -1,4 +1,4 @@
-"""Request body limits: who may send one, and how large.
+"""Request body limits: who may send one, how large, and how slowly.
 
 FastAPI reads and parses a route's whole body before any dependency runs, so the
 bearer token dependency alone would let an anonymous caller make the API buffer a
@@ -7,6 +7,8 @@ body of any size. This middleware checks the token and the size first.
 
 from __future__ import annotations
 
+import asyncio
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from starlette.exceptions import HTTPException
@@ -19,6 +21,10 @@ if TYPE_CHECKING:
     from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 WEBHOOK_MAX_BODY_BYTES = 65_536
+# A public body holds a search or one link, at most 26 KB with every character escaped.
+PUBLIC_MAX_BODY_BYTES = 65_536
+# How long a body may take to arrive on a route that does not verify its caller first.
+UNVERIFIED_BODY_TIMEOUT_SECONDS = 30.0
 WEBHOOK_PREFIX = "/v1/webhooks/"
 # A photo of 5 MiB is 7 MB in base64. The rest covers JSON encoders that escape every slash.
 IMPORT_READ_MAX_BODY_BYTES = 8 * 1024 * 1024
@@ -27,6 +33,7 @@ PUBLIC_PREFIX = "/v1/public/"
 API_PREFIX = "/v1/"
 ACCOUNT_STATUS_PATH = "/v1/account-status"
 TOO_LARGE_DETAIL = "Request body is too large"
+TOO_SLOW_DETAIL = "Request body took too long to arrive"
 
 
 class BodyTooLargeError(AppError):
@@ -39,9 +46,8 @@ class BodyTooLargeError(AppError):
 class RequestBodyLimit:
     """Refuse a body from an unverified caller, and any body over its route's limit.
 
-    A public route has no caller to verify, so it keeps only the size limit. The
-    account-status route skips the bearer check too, since it accepts an expired token
-    and verifies the caller itself; the size limit still applies.
+    A route that skips the bearer check limits how long its body may take to arrive, and a
+    public one also has a small size limit.
     """
 
     def __init__(self, app: ASGIApp) -> None:
@@ -60,30 +66,58 @@ class RequestBodyLimit:
             await self._app(scope, receive, send)
             return
         path: str = scope["path"]
-        limit = _body_limit(path, default=request.app.state.settings.max_request_body_bytes)
+        rule = _body_rule(path, default_max_bytes=request.app.state.settings.max_request_body_bytes)
         try:
-            if declared > limit:
+            if declared > rule.max_bytes:
                 raise BodyTooLargeError
-            # The deleted-account check reads no body and accepts an expired token, which the
-            # route verifies itself.
-            if (
-                path.startswith(API_PREFIX)
-                and not path.startswith((WEBHOOK_PREFIX, PUBLIC_PREFIX))
-                and path != ACCOUNT_STATUS_PATH
-            ):
+            if rule.needs_bearer:
                 scope.setdefault("state", {})[CLAIMS_STATE_KEY] = await verify_bearer(request)
         except AppError as exc:
             await problem_response(exc)(scope, receive, send)
             return
-        await self._app(scope, _capped(receive, limit), send)
+        limited = _capped(receive, rule.max_bytes)
+        if rule.timeout_seconds is not None:
+            limited = _timed(limited, rule.timeout_seconds)
+        await self._app(scope, limited, send)
 
 
-def _body_limit(path: str, *, default: int) -> int:
+@dataclass(frozen=True)
+class _BodyRule:
+    """What a route asks of a request that carries a body."""
+
+    max_bytes: int
+    needs_bearer: bool
+    timeout_seconds: float | None = None
+
+
+def _body_rule(path: str, *, default_max_bytes: int) -> _BodyRule:
+    """The rule for a path. Every route that skips the bearer check limits its body's time."""
     if path.startswith(WEBHOOK_PREFIX):
-        return WEBHOOK_MAX_BODY_BYTES
+        return _BodyRule(
+            max_bytes=WEBHOOK_MAX_BODY_BYTES,
+            needs_bearer=False,
+            timeout_seconds=UNVERIFIED_BODY_TIMEOUT_SECONDS,
+        )
     if path in IMPORT_READ_PATHS:
-        return min(IMPORT_READ_MAX_BODY_BYTES, default)
-    return default
+        # The route limits the time itself, since a photo needs longer.
+        return _BodyRule(
+            max_bytes=min(IMPORT_READ_MAX_BODY_BYTES, default_max_bytes),
+            needs_bearer=not path.startswith(PUBLIC_PREFIX),
+        )
+    if path.startswith(PUBLIC_PREFIX):
+        return _BodyRule(
+            max_bytes=min(PUBLIC_MAX_BODY_BYTES, default_max_bytes),
+            needs_bearer=False,
+            timeout_seconds=UNVERIFIED_BODY_TIMEOUT_SECONDS,
+        )
+    if path == ACCOUNT_STATUS_PATH:
+        # It reads no body and accepts an expired token, which it verifies itself.
+        return _BodyRule(
+            max_bytes=default_max_bytes,
+            needs_bearer=False,
+            timeout_seconds=UNVERIFIED_BODY_TIMEOUT_SECONDS,
+        )
+    return _BodyRule(max_bytes=default_max_bytes, needs_bearer=path.startswith(API_PREFIX))
 
 
 def _declared_length(request: Request) -> int:
@@ -109,3 +143,23 @@ def _capped(receive: Receive, limit: int) -> Receive:
         return message
 
     return capped
+
+
+def _timed(receive: Receive, seconds: float) -> Receive:
+    """Wrap `receive` so the whole body must arrive within `seconds`, however it is split."""
+    deadline: float | None = asyncio.get_running_loop().time() + seconds
+
+    async def timed() -> Message:
+        nonlocal deadline
+        try:
+            async with asyncio.timeout_at(deadline):
+                message = await receive()
+        except TimeoutError:
+            # An HTTPException for the reason `_capped` raises one.
+            raise HTTPException(408, TOO_SLOW_DETAIL, headers={"Connection": "close"}) from None
+        if not message.get("more_body", False):
+            # After the body, a route waits here for the caller to disconnect.
+            deadline = None
+        return message
+
+    return timed

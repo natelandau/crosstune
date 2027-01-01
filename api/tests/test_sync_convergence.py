@@ -628,6 +628,19 @@ TRIM_OF_AN_UNPULLED_SPLIT = OfflineMerge(
     orders=((0, 1, 2), (1, 0, 2)),
 )
 
+# Device a splits the shared trimmed recording and then trims it narrower, and device b, which
+# has not pulled the split, moves the recording later. b's push carries the trim it holds, the
+# newest, so the parent ends at the first cut whether or not a's pieces had arrived before it.
+MOVE_OF_AN_UNPULLED_TRIMMED_SPLIT = OfflineMerge(
+    shared=shared_edits(),
+    offline=[
+        Edit(device=0, action="split_recording", pick=1, value=0),
+        Edit(device=0, action="trim_recording", pick=1, value=5),
+        Edit(device=1, action="refile_recording", pick=1, value=0),
+    ],
+    orders=((0, 1, 2), (1, 0, 2)),
+)
+
 # Device b deletes the second tune, and device c splits its recording, never uploaded, later.
 # The tune delete only unfiles the recording, so the split lands in either order.
 SPLIT_OF_UNUPLOADED_RECORDING_UNDER_DELETED_TUNE = OfflineMerge(
@@ -859,6 +872,7 @@ def _differing(first: ComparableRows, second: ComparableRows) -> list[tuple[str,
 @example(merge=THREE_DEVICES_DELETE_AND_EDIT_ONE_ROW)
 @example(merge=SPLIT_OF_A_WAITING_PIECE)
 @example(merge=TRIM_OF_AN_UNPULLED_SPLIT)
+@example(merge=MOVE_OF_AN_UNPULLED_TRIMMED_SPLIT)
 @example(merge=SPLIT_OF_UNUPLOADED_RECORDING_UNDER_DELETED_TUNE)
 @example(merge=RESEND_OVER_A_NEWER_EDIT)
 @example(merge=STALE_EDIT_AFTER_A_RESEND)

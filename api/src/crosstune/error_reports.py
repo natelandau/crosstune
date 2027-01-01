@@ -181,6 +181,13 @@ _SCRUBBED_KEYS = frozenset(
         "lines",
         "raw",
         "parts",
+        "part",
+        "rest",
+        "padded",
+        "street",
+        "towns",
+        "regions",
+        "post_code",
         "stored",
         "picked",
         # The account's country, which place search leans toward.

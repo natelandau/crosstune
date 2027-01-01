@@ -11,7 +11,7 @@ from sqlalchemy.orm import aliased
 
 from crosstune.db.base import bump_server_seq
 from crosstune.models import Recording
-from crosstune.vocabulary import SPLIT_FAILED
+from crosstune.vocabulary import MIN_TRIM_MS, SPLIT_FAILED
 
 if TYPE_CHECKING:
     import uuid
@@ -143,20 +143,24 @@ async def split_first_cut(session: AsyncSession, parent: Recording) -> int | Non
 
     The highest end the parent's trim may reach while it carries that split.
 
-    Deleted pieces count too, so a parent never widens over audio a piece was cut from.
+    Deleted pieces count too, so a parent never widens over audio a piece was cut from. A
+    piece too close to the parent's start to leave it a valid trim never counts, since
+    holding the parent to it would empty the trim and delete the parent's loops. No client
+    cuts there.
 
     Args:
         session: The session to query through.
         parent: The recording the pieces were split from.
 
     Returns:
-        int | None: The earliest piece trim start, or None when the server holds no piece.
+        int | None: The earliest piece trim start, or None when the server holds no such piece.
     """
     if parent.split_id is None:
         return None
     return await session.scalar(
         select(func.min(Recording.trim_start_ms)).where(
-            latest_split_pieces(parent.id, parent.split_id)
+            latest_split_pieces(parent.id, parent.split_id),
+            Recording.trim_start_ms >= parent.source_offset_ms + MIN_TRIM_MS,
         )
     )
 

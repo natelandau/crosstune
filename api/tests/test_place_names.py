@@ -335,13 +335,138 @@ def test_a_long_suggestion_is_cut_without_a_dangling_separator_or_split_characte
     assert cut.name == "a" * (PLACE_NAME_MAX - 1)
 
 
-def test_a_suggestion_abroad_keeps_its_country_in_a_venue_address() -> None:
-    venue = _suggestion("The Cobblestone", "77 King St N, Dublin, D07 TP22, Ireland")
-    named = suggestion_name(venue, "Ireland")
+@pytest.mark.parametrize(
+    ("line", "post_code", "address", "rest"),
+    [
+        pytest.param(
+            "77 King Street North, Smithfield, D07 TP22, Ireland",
+            "D07 TP22",
+            {"locality": "Smithfield", "fullThoroughfare": "77 King Street North"},
+            "77 King Street North, Smithfield, Ireland",
+            id="in a part of its own",
+        ),
+        pytest.param(
+            "301 Front St W, Toronto ON M5V 2T6, Canada",
+            "M5V 2T6",
+            {"locality": "Toronto", "fullThoroughfare": "301 Front St W"},
+            "301 Front St W, Toronto ON, Canada",
+            id="after the town",
+        ),
+        pytest.param(
+            "Toronto ON M5V 2T6, Canada",
+            "M5V 2T6",
+            {
+                "locality": "Toronto",
+                "administrativeAreaCode": "ON",
+                "fullThoroughfare": "301 Front St W",
+            },
+            "Toronto ON, Canada",
+            id="after the town and province with no street in the line",
+        ),
+        pytest.param(
+            "12010 Ring, 2010, Sydney, Australia",
+            "2010",
+            {"locality": "Sydney", "fullThoroughfare": "12010 Ring"},
+            "12010 Ring, Sydney, Australia",
+            id="inside a longer house number",
+        ),
+        pytest.param(
+            "Museumstraat 1, 1071 XX Amsterdam, Netherlands",
+            "1071 XX",
+            {"locality": "Amsterdam", "fullThoroughfare": "Museumstraat 1"},
+            "Museumstraat 1, Amsterdam, Netherlands",
+            id="before the town",
+        ),
+        pytest.param(
+            "10115 Berlin, Germany",
+            "10115",
+            {"locality": "Berlin"},
+            "Berlin, Germany",
+            id="with no street",
+        ),
+        pytest.param(
+            "1010 Ring, 1010 Wien, Austria",
+            "1010",
+            {"locality": "Wien", "fullThoroughfare": "1010 Ring"},
+            "1010 Ring, Wien, Austria",
+            id="equal to the house number",
+        ),
+        pytest.param(
+            "1010 Ring, Wien, Austria",
+            "1010",
+            {"locality": "Wien"},
+            "1010 Ring, Wien, Austria",
+            id="only as a house number",
+        ),
+        pytest.param(
+            "Block 4, 1010 Ring, Wien, Austria",
+            "1010",
+            {"locality": "Wien", "fullThoroughfare": "1010 Ring"},
+            "Block 4, 1010 Ring, Wien, Austria",
+            id="only as a house number after a building",
+        ),
+        pytest.param(
+            "Block 4, 1010 Ring, Wien, Austria",
+            "1010",
+            {"locality": "Wien"},
+            "Block 4, 1010 Ring, Wien, Austria",
+            id="only as a house number after a building with no street named",
+        ),
+        pytest.param(
+            "Ring 5, 1010 Wien, Austria",
+            None,
+            {"locality": "Wien", "fullThoroughfare": "Ring 5"},
+            "Ring 5, 1010 Wien, Austria",
+            id="not named by Apple",
+        ),
+    ],
+)
+def test_a_suggestion_leaves_out_only_a_certain_postal_code(
+    line: str, post_code: str | None, address: dict, rest: str
+) -> None:
+    result = _suggestion("The Venue", line, address={**address, "postCode": post_code})
+    named = suggestion_name(result, US)
     assert named is not None
-    assert named.kind == "venue"
-    assert named.subtitle == "77 King St N, Dublin, D07 TP22"
-    assert named.address == "77 King St N, Dublin, D07 TP22, Ireland"
+    assert (named.name, named.subtitle) == (f"The Venue, {rest}", rest)
+    assert named.address in {None, rest}
+
+
+def test_a_one_line_suggestion_of_a_postal_code_keeps_it() -> None:
+    named = suggestion_name(_suggestion("SW1A 2AA", address={"postCode": "SW1A 2AA"}), US)
+    assert named is not None
+    assert named.name == "SW1A 2AA"
+
+
+@pytest.mark.parametrize("nation", ["England", "Scotland", "Wales", "Northern Ireland"])
+@pytest.mark.parametrize("ending", ["", ", United Kingdom"], ids=["nation", "nation and country"])
+@pytest.mark.parametrize("home", ["United Kingdom", "Ireland"])
+def test_only_the_rows_of_an_account_in_the_uk_leave_out_the_uk_nation(
+    nation: str, ending: str, home: str
+) -> None:
+    whole = f"{nation}{ending}"
+    in_rows = "" if home == "United Kingdom" else f", {whole}"
+
+    venue = suggestion_name(_suggestion("The Venue", f"1 High St, Town, {whole}"), home)
+    assert venue is not None
+    assert venue.name == f"The Venue, 1 High St, Town, {whole}"
+    assert venue.address == f"1 High St, Town, {whole}"
+    assert venue.subtitle == f"1 High St, Town{in_rows}"
+
+    one_line = suggestion_name(_suggestion(f"Town, {whole}"), home)
+    assert one_line is not None
+    assert one_line.name == f"Town, {whole}"
+    assert one_line.title == f"Town{in_rows}"
+
+    town = suggestion_name(_suggestion("Town", whole), home)
+    assert town is not None
+    assert town.name == f"Town, {whole}"
+    assert town.subtitle == (None if home == "United Kingdom" else whole)
+
+
+def test_a_one_line_suggestion_of_a_uk_nation_keeps_it_in_the_uk() -> None:
+    named = suggestion_name(_suggestion("England, United Kingdom"), "United Kingdom")
+    assert named is not None
+    assert named.title == "England"
 
 
 def test_a_suggestion_whose_title_is_its_street_is_an_address() -> None:

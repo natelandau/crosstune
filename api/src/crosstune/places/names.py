@@ -31,6 +31,9 @@ _CONTINUATIONS = (
 _REGIONAL_INDICATORS = "".join(map(chr, range(0x1F1E6, 0x1F200)))
 # How Apple's display lines name the United States, whose places are named `locality, ST`.
 _US = "United States"
+# Apple often ends a place in the United Kingdom with its nation and no country.
+_UK = "United Kingdom"
+_UK_NATIONS = frozenset({"England", "Scotland", "Wales", "Northern Ireland"})
 _ZIP = re.compile(r"^([A-Z]{2})\s+\d{5}(?:-\d{4})?$")
 # A street with its house number leading, as in the US, or trailing, as in much of Europe.
 _HOUSE_FIRST = re.compile(r"^\d+[A-Za-z]?(?:-\d+)?\s+\D")
@@ -101,7 +104,7 @@ def street_address(result: Mapping[str, object]) -> str | None:
         str | None: The street address and the town, cut to the length a recording stores.
     """
     address = _address(result)
-    street = _text(address.get("fullThoroughfare")) or _text(address.get("thoroughfare"))
+    street = _street(address)
     name = _joined(street, _town(result)) if street else None
     return _stored(name) if name else None
 
@@ -184,9 +187,9 @@ def suggestion_name(result: Mapping[str, object], home: str | None) -> PickedNam
 
     Apple's first line is a named place, a street address, or a town, and the second the rest
     of the address down to the country, which already names the mailing-address town. The stored
-    name is both lines without a US ZIP code, and without the country for a US place, whose
-    town is `locality, ST`. The list rows also leave out the account's own country. A one-line
-    suggestion is its own title.
+    name is both lines without the postal code, and without the country for a US place, whose
+    town is `locality, ST`. The list rows also leave out the account's own country, and the
+    nation too for an account in the United Kingdom. A one-line suggestion is its own title.
 
     Args:
         result: An Apple Maps autocomplete result.
@@ -200,26 +203,81 @@ def suggestion_name(result: Mapping[str, object], home: str | None) -> PickedNam
     lines = [line for line in map(_text, raw if isinstance(raw, list) else []) if line]
     if not lines:
         return None
+    address = _address(result)
     if len(lines) == 1:
         parts = _parts(lines[0])
         country = parts.pop() if len(parts) > 1 and _is_country(parts[-1], result) else None
-        title = _joined(*parts, _kept(country, home))
+        parts = _without_post_code(parts, address)
+        # A search for a UK nation itself still names it.
+        title = _row(parts, country, home) or _joined(*parts)
         name = _joined(*parts, _kept(country, _US))
         return _picked(name, title, None, "town")
     title = lines[0]
     parts = _parts(", ".join(lines[1:]))
     country = parts.pop() if parts and _is_country(parts[-1], result) else None
-    town = None if country else _structured_town(_address(result))
+    parts = _without_post_code(parts, address)
+    town = None if country else _structured_town(address)
     parts = [part for part in (*parts, town) if part and part.casefold() != title.casefold()]
-    kind = _suggestion_kind(title, parts, _address(result))
+    kind = _suggestion_kind(title, parts, address)
     rest = _joined(*parts, _kept(country, _US))
     return _picked(
         _joined(title, rest),
         title,
-        _joined(*parts, _kept(country, home)),
+        _row(parts, country, home),
         kind,
         address=rest if kind == "venue" else None,
     )
+
+
+def _row(parts: list[str], country: str | None, home: str | None) -> str | None:
+    """A list row's line: the parts and the country, without what the account's country implies."""
+    if home == _UK:
+        if country in _UK_NATIONS:
+            country = None
+        elif country == _UK and parts and parts[-1] in _UK_NATIONS:
+            parts = parts[:-1]
+    return _joined(*parts, _kept(country, home))
+
+
+def _without_post_code(parts: list[str], address: Mapping[str, object]) -> list[str]:
+    """A suggestion's parts without the postal code its structured address names.
+
+    A house number can equal the code, and the street comes before it. So only the last part
+    that holds the code loses it, never the street. When the part comes first, or its number may
+    be a house number, what is left must be the town, alone or with its state or province. A
+    suggestion with no structured code keeps its text, since no pattern tells every country's
+    codes from house numbers.
+    """
+    post_code = _text(address.get("postCode"))
+    if not post_code:
+        return parts
+    street = (_street(address) or "").casefold()
+    regions = (
+        "",
+        _text(address.get("administrativeAreaCode")),
+        _text(address.get("administrativeArea")),
+    )
+    towns = {
+        f"{town} {region}".strip().casefold()
+        for town in (_text(address.get("locality")), _text(address.get("subLocality")))
+        for region in regions
+        if town and region is not None
+    }
+    may_be_house_number = post_code.isdigit() and (not street or f" {post_code} " in f" {street} ")
+    for index in reversed(range(len(parts))):
+        part = parts[index]
+        # Padded, so the code matches whole words only.
+        padded = f" {part} "
+        rest = padded.removeprefix(f" {post_code} ").removesuffix(f" {post_code} ").strip()
+        if rest == part:
+            continue
+        # A bare code can sit inside a longer house number, so it matches the street by whole words.
+        in_street = part.casefold() in street if rest else padded.casefold() in f" {street} "
+        if in_street:
+            continue
+        if not rest or rest.casefold() in towns or (index > 0 and not may_be_house_number):
+            return [part for part in (*parts[:index], rest, *parts[index + 1 :]) if part] or parts
+    return parts
 
 
 def _suggestion_kind(title: str, parts: list[str], address: Mapping[str, object]) -> PlaceKind:
@@ -230,7 +288,7 @@ def _suggestion_kind(title: str, parts: list[str], address: Mapping[str, object]
     that opens on a street marks a venue, whatever its name holds, such as `Terminal 5`; then a
     house number in the title marks an address.
     """
-    street = _text(address.get("fullThoroughfare")) or _text(address.get("thoroughfare"))
+    street = _street(address)
     if street:
         return "address" if title.casefold() == street.casefold() else "venue"
     if _opens_on_street(parts, _text(address.get("postCode"))):
@@ -246,12 +304,12 @@ def _opens_on_street(parts: list[str], post_code: str | None) -> bool:
     A lone part, or one that opens on the structured postal code, is a postal code and its town,
     as in `10115 Berlin`.
     """
-    first, *rest = parts or [""]
+    part, *rest = parts or [""]
     if not rest:
         return False
-    if post_code and first.startswith(post_code):
+    if post_code and part.startswith(post_code):
         return False
-    return bool(_HOUSE_FIRST.match(first) or _HOUSE_LAST.search(first))
+    return bool(_HOUSE_FIRST.match(part) or _HOUSE_LAST.search(part))
 
 
 def _parts(line: str) -> list[str]:
@@ -313,6 +371,10 @@ def _joined(*parts: str | None) -> str | None:
 def _address(result: Mapping[str, object]) -> Mapping[str, object]:
     structured = result.get("structuredAddress")
     return structured if isinstance(structured, Mapping) else {}
+
+
+def _street(address: Mapping[str, object]) -> str | None:
+    return _text(address.get("fullThoroughfare")) or _text(address.get("thoroughfare"))
 
 
 def _formatted(result: Mapping[str, object]) -> str | None:
