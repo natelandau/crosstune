@@ -29,7 +29,7 @@ e2e_env := "CROSSTUNE_DATABASE_URL='" + e2e_database_url + "' CROSSTUNE_STORAGE_
 # justfile starts this port and web/justfile points the preview proxy at it.
 e2e_port := trim(read("e2e-port"))
 
-oasdiff_image := "tufin/oasdiff:v1.42.0@sha256:e40b7fc48900e9d25da18a3dfe0d81b6df2ffa15f3e118b93ee75292ce3b7f6e"
+oasdiff_image := "tufin/oasdiff:v1.46.0@sha256:67581554d27e2ea46d16723da327be473d4d5480541f57dabb91fee8a7ae06cf"
 
 [default]
 _default:

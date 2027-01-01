@@ -1,4 +1,4 @@
-FROM ghcr.io/astral-sh/uv:0.13.15-python3.13-trixie-slim@sha256:38698d254ca91aa02369aafb0d5eddad6b1a0efae58c9cbd692b2668a7f5ea24 AS builder
+FROM ghcr.io/astral-sh/uv:0.14.0-python3.13-trixie-slim@sha256:c6596cb2d83b5631eadfed47fc0e764ff04410627982464a773739d93a8a23a6 AS builder
 ENV UV_COMPILE_BYTECODE=1
 WORKDIR /app
 COPY uv.lock pyproject.toml ./
@@ -9,7 +9,7 @@ RUN uv sync --locked --no-dev --no-cache
 
 # The DB-IP country database is fetched at build time. A failed download leaves the
 # directory empty, and the API then runs without country lookups.
-FROM curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93 AS geo
+FROM curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c AS geo
 USER root
 # Unused by the script, but a new value per deploy misses the layer cache, so each deploy
 # fetches the current file. Unset in a local build, which then caches as before.
@@ -29,7 +29,7 @@ RUN mkdir /geo && sh -c ' \
 # Local runs and CI borrow this stage's ffmpeg without building the app
 # (scripts/media-tools.sh). The build fails on any major but 7, so a new base image
 # never moves production to another ffmpeg unnoticed.
-FROM python:3.13-slim-trixie@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS media
+FROM python:3.13-slim-trixie@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f AS media
 RUN apt-get update && apt-get install -y --no-install-recommends tini ffmpeg \
     && rm -rf /var/lib/apt/lists/* \
     && ffmpeg -version | grep -q '^ffmpeg version 7\.' \
