@@ -4,7 +4,7 @@ import type { CrosstuneDb } from '../db/schema'
 import { openTestDb } from '../test/db'
 import { loopRow, recordingRow } from '../test/rows'
 import { addLoop, removeLoop, updateLoop } from './loops'
-import { LOOP_LIMIT, NO_ROOM, RECORDING_NOT_FOUND } from './messages'
+import { LOOP_LIMIT, LoopRefusedError, NO_ROOM, RECORDING_NOT_FOUND } from './messages'
 
 let db: CrosstuneDb
 
@@ -65,7 +65,9 @@ describe('loops', () => {
     await expect(addLoop(db, 'rec-1', { start_ms: 0, end_ms: 1000 })).resolves.toEqual(
       expect.any(String),
     )
-    await expect(addLoop(db, 'rec-1', { start_ms: 0, end_ms: 1000 })).rejects.toThrow(LOOP_LIMIT)
+    await expect(addLoop(db, 'rec-1', { start_ms: 0, end_ms: 1000 })).rejects.toThrow(
+      new LoopRefusedError(LOOP_LIMIT),
+    )
   })
 
   it('stamps a newer updated_at on an update', async () => {
@@ -104,13 +106,17 @@ describe('loops', () => {
 
   it('refuses a span that starts inside a live loop', async () => {
     await db.recording_loops.put(loopRow({ id: 'a', start_ms: 1000, end_ms: 4000 }))
-    await expect(addLoop(db, 'rec-1', { start_ms: 2000, end_ms: 6000 })).rejects.toThrow(NO_ROOM)
+    await expect(addLoop(db, 'rec-1', { start_ms: 2000, end_ms: 6000 })).rejects.toThrow(
+      new LoopRefusedError(NO_ROOM),
+    )
     expect(await db.recording_loops.count()).toBe(1)
   })
 
   it('refuses a span left under the minimum by its neighbor', async () => {
     await db.recording_loops.put(loopRow({ id: 'a', start_ms: 1300, end_ms: 4000 }))
-    await expect(addLoop(db, 'rec-1', { start_ms: 1000, end_ms: 3000 })).rejects.toThrow(NO_ROOM)
+    await expect(addLoop(db, 'rec-1', { start_ms: 1000, end_ms: 3000 })).rejects.toThrow(
+      new LoopRefusedError(NO_ROOM),
+    )
   })
 
   it('ignores a deleted neighbor', async () => {
@@ -145,7 +151,9 @@ describe('loops', () => {
       loopRow({ id: 'a', start_ms: 0, end_ms: 2000 }),
       loopRow({ id: 'b', start_ms: 3000, end_ms: 5000 }),
     ])
-    await expect(updateLoop(db, 'b', { start_ms: 1000, end_ms: 1400 })).rejects.toThrow(NO_ROOM)
+    await expect(updateLoop(db, 'b', { start_ms: 1000, end_ms: 1400 })).rejects.toThrow(
+      new LoopRefusedError(NO_ROOM),
+    )
     expect(await db.recording_loops.get('b')).toMatchObject({ start_ms: 3000, end_ms: 5000 })
   })
 

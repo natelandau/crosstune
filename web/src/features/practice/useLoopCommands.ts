@@ -38,7 +38,10 @@ export interface LoopActions {
   create: (atMs: number) => NewLoop
   /** Deletes the loop `id`, the selected one by default. */
   remove: (id?: string) => void
-  /** Shows a refused loop write in the loop's own words. */
+  /**
+   * Shows a failed loop write, a refusal in its own words, and records a failure nobody expects.
+   * Every loop write reports here.
+   */
   report: (error: unknown) => void
 }
 

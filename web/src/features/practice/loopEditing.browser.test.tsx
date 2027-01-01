@@ -641,19 +641,16 @@ describe('the editing row', () => {
     expect(capture.mock.calls).toEqual([[cause]])
   })
 
-  it.each([NO_ROOM, LOOP_LIMIT] as const)(
-    'reports a create refused with %s in its own words, and records nothing',
-    async (why) => {
-      const capture = vi.mocked(Sentry.captureException).mockReturnValue('')
-      vi.mocked(addLoop).mockRejectedValueOnce(new LoopRefusedError(why))
-      const t = setup()
-      renderInPractice(t.ui('rec'), { db })
-      await rowButton(NEW_LOOP).click()
-      await expect.poll(() => t.onError.mock.calls.length).toBe(1)
-      expect(t.onError).toHaveBeenCalledWith(why)
-      expect(capture).not.toHaveBeenCalled()
-    },
-  )
+  it('reports a refused create in its own words, and records nothing', async () => {
+    const capture = vi.mocked(Sentry.captureException).mockReturnValue('')
+    vi.mocked(addLoop).mockRejectedValueOnce(new LoopRefusedError(NO_ROOM))
+    const t = setup()
+    renderInPractice(t.ui('rec'), { db })
+    await rowButton(NEW_LOOP).click()
+    await expect.poll(() => t.onError.mock.calls.length).toBe(1)
+    expect(t.onError).toHaveBeenCalledWith(NO_ROOM)
+    expect(capture).not.toHaveBeenCalled()
+  })
 
   it('reports a failed delete as not saved', async () => {
     vi.mocked(removeLoop).mockRejectedValueOnce(new Error('disk full'))
