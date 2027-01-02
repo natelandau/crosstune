@@ -31,7 +31,7 @@ env:
   # Fail when uv.lock disagrees with pyproject.toml instead of relocking.
   UV_LOCKED: "1"
   PR_NAME: pr-${{ inputs.pr_number || github.event.pull_request.number }}
-  RAILWAY_CLI_IMAGE: ghcr.io/railwayapp/cli:5.60.0
+  RAILWAY_CLI_IMAGE: ghcr.io/railwayapp/cli:5.91.2
   RAILWAY_PROJECT_ID: ${{ vars.RAILWAY_PROJECT_ID }}
   RAILWAY_ENVIRONMENT_ID: ${{ vars.RAILWAY_ENVIRONMENT_ID_DEVELOPMENT }}
   RAILWAY_API_SERVICE_ID: ${{ vars.RAILWAY_API_SERVICE_ID }}

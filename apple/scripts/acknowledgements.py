@@ -139,7 +139,7 @@ FILE_HEADERS: dict[str, tuple[FileHeader, ...]] = {
         # The app holds this data as JSON, which has no room for the notice.
         FileHeader(
             library="libphonenumber",
-            package_version="5.0.15",
+            package_version="5.1.1",
             file="Sources/PhoneNumberKit/Resources/Original/PhoneNumberMetadata.xml",
             first="Copyright (C) 2009 The Libphonenumber Authors",
             last="limitations under the License.",
@@ -149,14 +149,14 @@ FILE_HEADERS: dict[str, tuple[FileHeader, ...]] = {
         # The license of PHPLCrashReporter quotes older terms than the copy it holds.
         FileHeader(
             library="protobuf-c",
-            package_version="4.5.1",
+            package_version="4.8.0",
             file="vendor/PHPLCrashReporter/Source/protobuf-c.c",
             first="Copyright (c) 2008-2015, Dave Benson",
             last="OF THIS SOFTWARE, EVEN IF ADVISED",
         ),
         FileHeader(
             library="Datadog",
-            package_version="4.5.1",
+            package_version="4.8.0",
             file="PostHog/Replay/MethodSwizzler.swift",
             first="Unless explicitly stated otherwise all files",
             last="Copyright 2019-Present Datadog",
@@ -165,7 +165,7 @@ FILE_HEADERS: dict[str, tuple[FileHeader, ...]] = {
     "sentry-cocoa": (
         FileHeader(
             library="LLVM",
-            package_version="9.36.1",
+            package_version="9.38.0",
             file="Sources/Sentry/include/SentryThreadState.hpp",
             first="Part of the LLVM Project",
             last="SPDX-License-Identifier",

@@ -24,7 +24,7 @@
 
 [build-system]
     build-backend = "uv_build"
-    requires      = ["uv_build>=0.11.0,<0.14.0"]
+    requires      = ["uv_build>=0.11.0,<0.15.0"]
 
 [dependency-groups]
     # Lint, hooks, and release tools live in the repository root's tooling project.

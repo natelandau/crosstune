@@ -44,7 +44,7 @@ repos:
         args: [--strict, --config-file, .yamllint.yml]
 
   - repo: "https://github.com/astral-sh/ruff-pre-commit"
-    rev: v0.17.6
+    rev: v0.17.8
     hooks:
       - id: ruff-check
         groups: [module-lint]
@@ -53,7 +53,7 @@ repos:
         args: [--check]
 
   - repo: "https://github.com/adhtruong/mirrors-typos"
-    rev: v1.53.0
+    rev: v1.54.0
     hooks:
       - id: typos
         args: ["--force-exclude"]
@@ -76,7 +76,7 @@ repos:
       - id: actionlint
 
   - repo: "https://github.com/zizmorcore/zizmor-pre-commit"
-    rev: v1.33.1
+    rev: v1.34.0
     hooks:
       # The config is named outright because discovery from a git worktree stops at the
       # main checkout.
@@ -92,7 +92,7 @@ repos:
         stages: [manual]
 
   - repo: "https://github.com/shellcheck-py/shellcheck-py"
-    rev: v0.11.0.1-1
+    rev: v0.12.0.1
     hooks:
       - id: shellcheck
 
